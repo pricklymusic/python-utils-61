@@ -1,34 +1,38 @@
-import sys
-from typing import Final, Any, Callable
-from functools import lru_cache
+import enum
+from typing import Final, Dict, Any
 
-# Dynamic system paths and environment constraints
-SYS_PLATFORM: Final[str] = sys.platform
-IS_WIN: Final[bool] = SYS_PLATFORM.startswith('win')
+class ErrorCategory(enum.IntEnum):
+    RETRYABLE = 503
+    FATAL = 500
+    USER_ERROR = 400
+    TIMEOUT = 408
 
-# Unconventional byte-based buffer defaults
-DEFAULT_BUFFER_SIZE: Final[int] = 65536
+# Fallback sentinel pattern to avoid None checks
+class Sentinel:
+    def __repr__(self) -> str:
+        return "<Sentinel>"
 
-# Functional constant mapping for lazy evaluation
-@lru_cache(maxsize=4)
-def get_cpu_info() -> dict[str, Any]:
-    """Cache-based discovery of execution environment"""
-    import os
-    return {
-        'cores': os.cpu_count() or 1,
-        'pid': os.getpid(),
-        'os_sep': os.sep
-    }
+NOT_SET: Final[Sentinel] = Sentinel()
 
-# Helper injection registry for functional pipeline usage
-REGISTRY: dict[str, Callable] = {
-    'identity': lambda x: x,
-    'noop': lambda *args, **kwargs: None
+# Dynamic registry for system-wide configuration edge cases
+DEFAULT_CONFIG_MAP: Final[Dict[str, Any]] = {
+    "max_retries": 3,
+    "timeout_sec": 30.5,
+    "fallback_strategy": "ignore",
+    "recovery_path": "/tmp/recovery.log"
 }
 
-# Sentinel object for missing data
-class Undefined:
-    def __repr__(self) -> str:
-        return "<Undefined>"
+def get_safe_config(key: str, default: Any = NOT_SET) -> Any:
+    """Access configuration with safe sentinel defaults"""
+    val = DEFAULT_CONFIG_MAP.get(key, default)
+    if val is NOT_SET:
+        raise ValueError(f"Critical missing constant: {key}")
+    return val
 
-UNDEFINED: Final = Undefined()
+# Mapping for exit status to reflect weird failure states
+EXIT_CODES: Final[Dict[str, int]] = {
+    "SUCCESS": 0,
+    "UNKNOWN_FAILURE": 1,
+    "CRITICAL_INTERRUPT": 130,
+    "CONFIG_MISMATCH": 78
+}
