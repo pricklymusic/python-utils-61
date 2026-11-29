@@ -1,39 +1,40 @@
 import functools
+import random
 import time
+from typing import Any, Callable, Iterable, Tuple, Type, Union
 
-class memoize_with_expiry:
-    def __init__(self, ttl=60):
-        self.ttl = ttl
-        self.cache = {}
 
-    def __call__(self, func):
+def _fibonacci_sequence() -> Iterable[int]:
+    a, b = 1, 1
+    while True:
+        yield a
+        a, b = b, a + b
+
+
+def fibonacci_backoff(base_delay: float = 0.5, max_delay: float = 30.0) -> Iterable[float]:
+    """Generates backoff delays using Fibonacci progression with random jitter."""
+    for scale in _fibonacci_sequence():
+        jitter = random.uniform(0.05, 0.25)
+        delay = (base_delay * scale) + jitter
+        yield min(delay, max_delay)
+
+
+def network_retry(
+    max_attempts: int = 3,
+    catch_exceptions: Union[Type[BaseException], Tuple[Type[BaseException], ...]] = (Exception,),
+    backoff_strategy: Callable[[], Iterable[float]] = fibonacci_backoff,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Decorator to transparently retry network calls using generator backoff."""
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            now = time.monotonic()
-            if key in self.cache:
-                result, timestamp = self.cache[key]
-                if now - timestamp < self.ttl:
-                    return result
-            result = func(*args, **kwargs)
-            self.cache[key] = (result, now)
-            return result
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            delays = iter(backoff_strategy())
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    return func(*args, **kwargs)
+                except catch_exceptions as exc:
+                    if attempt == max_attempts:
+                        raise exc
+                    time.sleep(next(delays))
         return wrapper
-
-def batch_process(iterable, size=100):
-    """Chunking generator for memory-efficient iteration."""
-    batch = []
-    for item in iterable:
-        batch.append(item)
-        if len(batch) >= size:
-            yield batch
-            batch = []
-    if batch:
-        yield batch
-
-def heavy_computation_optimize(func):
-    """Decorator utilizing partial evaluation for performance."""
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        return func(*args, **kwargs)
-    return wrapper
+    return decorator
