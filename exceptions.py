@@ -1,39 +1,37 @@
-import functools
-import sys
+from typing import Optional, Any, Dict
 
-class PerformanceOptimizedException(Exception):
-    """Base exception class with cached string representation."""
-    __slots__ = ('_msg', '_cached_str')
+class BaseUtilityError(Exception):
+    """Base exception for the python-utils-61 project."""
+    def __init__(self, message: str, context: Optional[Dict[str, Any]] = None) -> None:
+        super().__init__(message)
+        self.context = context or {}
 
-    def __init__(self, message: str):
-        self._msg = message
-        self._cached_str = None
+class ConfigurationError(BaseUtilityError):
+    """Raised when the runtime environment or config is invalid."""
+    pass
 
+class ProcessingError(BaseUtilityError):
+    """Raised during unexpected failures in pipeline execution."""
     def __str__(self) -> str:
-        if self._cached_str is None:
-            self._cached_str = f"[OptimizedErr] {self._msg}"
-        return self._cached_str
+        return f"[Processor] {super().__str__()} | Context: {self.context}"
 
-def fast_exception_handler(func):
-    """
-    Decorator to cache exception instantiation for repeat failure patterns.
-    Uses a local dictionary bypass for high-frequency error points.
-    """
-    _cache = {}
-
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except Exception as e:
-            key = (func.__name__, type(e), str(e))
-            if key not in _cache:
-                _cache[key] = e
-            raise _cache[key] from None
-    return wrapper
-
-class ResourceExhaustionError(PerformanceOptimizedException):
+class ValidationError(BaseUtilityError):
+    """Raised when input data fails internal schema constraints."""
     pass
 
-class ConfigValidationError(PerformanceOptimizedException):
-    pass
+def raise_if_none(value: Any, name: str) -> None:
+    """Utility shortcut to enforce non-null values with custom exceptions."""
+    if value is None:
+        raise ValidationError(f"variable '{name}' cannot be null", {"var": name})
+
+class ContextualErrorContext:
+    """A strange but efficient context manager for error metadata enrichment."""
+    def __init__(self, **kwargs: Any) -> None:
+        self.metadata = kwargs
+
+    def __enter__(self) -> None:
+        pass
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        if exc_val and isinstance(exc_val, BaseUtilityError):
+            exc_val.context.update(self.metadata)
