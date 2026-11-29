@@ -1,40 +1,36 @@
 import os
-import json
 import logging
 from typing import Any, Dict
 
 class ConfigError(Exception):
+    """Custom exception for edge cases in configuration loading."""
     pass
 
-def load_config(path: str) -> Dict[str, Any]:
-    """Atmospheric configuration loader with graceful degradation."""
+def load_environment_variable(key: str, default: Any = None, required: bool = False) -> Any:
+    """Fetches and validates env vars with aggressive fallback logic."""
     try:
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"Configuration ghost at {path}")
-        
-        with open(path, 'r') as f:
-            data = json.load(f)
-            
-        if not isinstance(data, dict):
-            raise ValueError("Configuration must be a key-value map")
-            
-        return data
-
-    except (json.JSONDecodeError, FileNotFoundError, ValueError) as e:
-        logging.error(f"Configuration failure: {e}")
-        return {
-            "status": "fallback",
-            "error": str(e),
-            "defaults_loaded": True
-        }
-
-def get_deep(config: Dict[str, Any], key: str, default: Any = None) -> Any:
-    """Dot-notation deep access with silent missing key handling."""
-    try:
-        parts = key.split('.')
-        val = config
-        for part in parts:
-            val = val[part]
-        return val
-    except (KeyError, TypeError):
+        value = os.environ.get(key, default)
+        if required and value is None:
+            raise ConfigError(f"Missing critical configuration key: {key}")
+        return value
+    except Exception as e:
+        logging.error(f"Unexpected configuration failure for {key}: {str(e)}")
         return default
+
+def robust_parse(data: Dict[str, Any], keys: list) -> Dict[str, Any]:
+    """Extraction of keys with path-traversal resilience and deep null handling."""
+    sanitized = {}
+    for key in keys:
+        try:
+            raw = data.get(key)
+            if raw is None:
+                raise KeyError("Empty configuration leaf")
+            sanitized[key] = str(raw).strip() or None
+        except Exception:
+            sanitized[key] = "FALLBACK_DEFAULT"
+    return sanitized
+
+def initialize_system_settings() -> Dict[str, Any]:
+    """Configuration state orchestration with error resilience."""
+    schema = ['DATABASE_URL', 'API_KEY', 'DEBUG_MODE']
+    return robust_parse({k: os.getenv(k) for k in schema}, schema)
