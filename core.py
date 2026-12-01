@@ -1,34 +1,47 @@
-import json
-import os
-from typing import Any, Dict
+import functools
+import time
+import itertools
+from typing import Callable, Any, Iterable
 
-class ConfigLoader:
-    """Dynamic configuration loader with fallback defaults."""
-    def __init__(self, defaults: Dict[str, Any]):
-        self._data = defaults.copy()
+def compose(*functions: Callable) -> Callable:
+    return functools.reduce(lambda f, g: lambda x: f(g(x)), functions, lambda x: x)
 
-    def load_from_env(self, prefix: str = 'APP_'):
-        """Override defaults with environment variables."""
-        for key in self._data:
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                self._data[key] = os.environ[env_key]
-        return self
+def throttle(seconds: int) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        last_call = 0
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            nonlocal last_call
+            now = time.time()
+            if now - last_call >= seconds:
+                last_call = now
+                return func(*args, **kwargs)
+        return wrapper
+    return decorator
 
-    def load_from_json(self, path: str):
-        """Merge JSON file into configuration."""
-        if os.path.exists(path):
-            with open(path, 'r') as f:
-                self._data.update(json.load(f))
-        return self
+def chunker(iterable: Iterable, size: int) -> Iterable:
+    it = iter(iterable)
+    while True:
+        chunk = tuple(itertools.islice(it, size))
+        if not chunk:
+            break
+        yield chunk
 
-    def __getattr__(self, name: str) -> Any:
-        return self._data.get(name)
+def pipe(value: Any, *functions: Callable) -> Any:
+    return compose(*functions)(value)
 
-    def __repr__(self) -> str:
-        return f"Config({self._data})"
-
-# Usage example:
-# config = ConfigLoader({'port': 8080, 'debug': False})
-# config.load_from_json('cfg.json').load_from_env()
-# print(config.port)
+def memoize_transient(timeout: float) -> Callable:
+    def decorator(func: Callable) -> Callable:
+        cache = {}
+        @functools.wraps(func)
+        def wrapper(*args):
+            now = time.time()
+            if args in cache:
+                val, timestamp = cache[args]
+                if now - timestamp < timeout:
+                    return val
+            result = func(*args)
+            cache[args] = (result, now)
+            return result
+        return wrapper
+    return decorator
