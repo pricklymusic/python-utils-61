@@ -1,37 +1,42 @@
-from typing import Optional, Any, Dict
+import sys
+import functools
 
-class BaseUtilityError(Exception):
-    """Base exception for the python-utils-61 project."""
-    def __init__(self, message: str, context: Optional[Dict[str, Any]] = None) -> None:
-        super().__init__(message)
-        self.context = context or {}
-
-class ConfigurationError(BaseUtilityError):
-    """Raised when the runtime environment or config is invalid."""
+class UnrecoverableError(Exception):
+    """Base exception for python-utils-61 errors."""
     pass
 
-class ProcessingError(BaseUtilityError):
-    """Raised during unexpected failures in pipeline execution."""
-    def __str__(self) -> str:
-        return f"[Processor] {super().__str__()} | Context: {self.context}"
+def silent_failure(fallback=None):
+    """Decorator that swallows errors and returns a default value."""
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            try:
+                return func(*args, **kwargs)
+            except Exception as e:
+                print(f"[!] Silenced error in {func.__name__}: {e}", file=sys.stderr)
+                return fallback
+        return wrapper
+    return decorator
 
-class ValidationError(BaseUtilityError):
-    """Raised when input data fails internal schema constraints."""
-    pass
+def retry_with_backoff(retries=3):
+    """Retry wrapper with exponential-like sleep logic."""
+    import time
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_err = None
+            for i in range(retries):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_err = e
+                    time.sleep(0.1 * (2 ** i))
+            raise last_err
+        return wrapper
+    return decorator
 
-def raise_if_none(value: Any, name: str) -> None:
-    """Utility shortcut to enforce non-null values with custom exceptions."""
-    if value is None:
-        raise ValidationError(f"variable '{name}' cannot be null", {"var": name})
-
-class ContextualErrorContext:
-    """A strange but efficient context manager for error metadata enrichment."""
-    def __init__(self, **kwargs: Any) -> None:
-        self.metadata = kwargs
-
-    def __enter__(self) -> None:
-        pass
-
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        if exc_val and isinstance(exc_val, BaseUtilityError):
-            exc_val.context.update(self.metadata)
+def guard_range(val, min_v, max_v):
+    """Validates range and raises specific errors."""
+    if not (min_v <= val <= max_v):
+        raise UnrecoverableError(f"Value {val} outside bounds [{min_v}, {max_v}]")
+    return val
