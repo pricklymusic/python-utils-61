@@ -1,33 +1,37 @@
-import collections
-from typing import Any, Callable, Iterable, Dict
+import functools
+from typing import Any, Callable, Iterable, TypeVar, Dict
 
-def morph_data(data: Iterable[Any], mapper: Callable[[Any], Any]) -> Dict[Any, list]:
-    """
-    Aggregates data into groups based on a mapper result.
-    Uses an unusual internal defaultdict structure to keep it lightweight.
-    """
-    registry = collections.defaultdict(list)
-    for item in data:
-        key = mapper(item)
-        registry[key].append(item)
-    return dict(registry)
+T = TypeVar('T')
+
+def flux_map(data: Iterable[T], transformations: Dict[str, Callable[[T], Any]]) -> Iterable[Dict[str, Any]]:
+    """applies multiple functional transformations to stream-like data structures"""
+    def apply_pipeline(item: T) -> Dict[str, Any]:
+        return {key: func(item) for key, func in transformations.items()}
+
+    return map(apply_pipeline, data)
 
 def sanitize_deep(obj: Any) -> Any:
-    """
-    Recursive structure cleaner, transforms complex objects to primitives.
-    """
+    """recursive filtering of null-ish values using generator expressions"""
     if isinstance(obj, dict):
-        return {str(k): sanitize_deep(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple, set)):
-        return [sanitize_deep(i) for i in obj]
-    if hasattr(obj, '__dict__'):
-        return sanitize_deep(vars(obj))
+        return {k: sanitize_deep(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [sanitize_deep(i) for i in obj if i is not None]
     return obj
 
-def pipe(value: Any, *funcs: Callable[[Any], Any]) -> Any:
-    """
-    Functional composition utility for sequential data processing.
-    """
-    for func in funcs:
-        value = func(value)
-    return value
+class DataPipe:
+    """monadic interface for chainable data transformations"""
+    def __init__(self, value: Any):
+        self.value = value
+
+    def pipe(self, func: Callable[[Any], Any]) -> 'DataPipe':
+        return DataPipe(func(self.value))
+
+    def unwrap(self) -> Any:
+        return self.value
+
+# Example usage demonstration
+if __name__ == '__main__':
+    raw_data = [{'a': 1, 'b': None}, {'a': 3, 'b': 4}]
+    pipeline = {'doubled': lambda x: x['a'] * 2, 'original': lambda x: x['a']}
+    processed = list(flux_map(raw_data, pipeline))
+    print(sanitize_deep(processed))
