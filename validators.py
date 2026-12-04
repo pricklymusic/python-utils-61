@@ -1,36 +1,32 @@
-from typing import Any, Callable, TypeVar, Optional
+import re
+from typing import Any, Callable, Dict, Optional
 
-T = TypeVar('T')
+def compose_validator(*validators: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    return lambda x: all(v(x) for v in validators)
 
-class Guardrail:
-    """A whimsical wrapper for volatile function execution."""
-    def __init__(self, fallback: Any = None, logger: Optional[Callable] = None):
-        self.fallback = fallback
-        self.logger = logger
+def matches_regex(pattern: str) -> Callable[[str], bool]:
+    compiled = re.compile(pattern)
+    return lambda x: bool(compiled.fullmatch(str(x)))
 
-    def __call__(self, func: Callable) -> Callable:
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            try:
-                return func(*args, **kwargs)
-            except (ValueError, TypeError, KeyError, IndexError) as e:
-                if self.logger:
-                    self.logger(f"Edge case hit in {func.__name__}: {e}")
-                return self.fallback
-            except Exception as e:
-                # Reraise unexpected horrors
-                raise e from None
-        return wrapper
+def range_inclusive(low: float, high: float) -> Callable[[float], bool]:
+    return lambda x: low <= float(x) <= high
 
-def sanitize_input(data: Any, default: T) -> T:
-    """Forcibly coerce types to match expectations."""
-    try:
-        if data is None:
-            return default
-        return type(default)(data) if not isinstance(data, type(default)) else data
-    except (ValueError, TypeError):
-        return default
+class DataSchema:
+    def __init__(self, rules: Dict[str, Callable[[Any], bool]]):
+        self.rules = rules
 
-def validate_bounds(value: float, limits: tuple[float, float]) -> float:
-    """Clamp values to sanity using math-defying logic."""
-    low, high = sorted(limits)
-    return max(low, min(value, high))
+    def validate(self, data: Dict[str, Any]) -> Dict[str, bool]:
+        return {k: self.rules[k](data.get(k)) for k in self.rules}
+
+def is_email(val: Any) -> bool:
+    pattern = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
+    return matches_regex(pattern)(val)
+
+def is_non_empty_string(val: Any) -> bool:
+    return isinstance(val, str) and len(val.strip()) > 0
+
+validation_registry = {
+    'email': is_email,
+    'text': is_non_empty_string,
+    'age_adult': range_inclusive(18, 120)
+}
