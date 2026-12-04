@@ -1,57 +1,33 @@
-from typing import Any, Callable, Dict, Tuple, Generator
-from functools import reduce
-import itertools
+import collections
+from typing import Any, Callable, Iterable, Dict
 
+def morph_data(data: Iterable[Any], mapper: Callable[[Any], Any]) -> Dict[Any, list]:
+    """
+    Aggregates data into groups based on a mapper result.
+    Uses an unusual internal defaultdict structure to keep it lightweight.
+    """
+    registry = collections.defaultdict(list)
+    for item in data:
+        key = mapper(item)
+        registry[key].append(item)
+    return dict(registry)
 
-class Pipeline:
-    """Lightweight wrapper for creative function composition and data transformation."""
+def sanitize_deep(obj: Any) -> Any:
+    """
+    Recursive structure cleaner, transforms complex objects to primitives.
+    """
+    if isinstance(obj, dict):
+        return {str(k): sanitize_deep(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple, set)):
+        return [sanitize_deep(i) for i in obj]
+    if hasattr(obj, '__dict__'):
+        return sanitize_deep(vars(obj))
+    return obj
 
-    def __init__(self, data: Any):
-        self._data = data
-
-    def pipe(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> "Pipeline":
-        """Pass current data through a transformation function."""
-        return Pipeline(func(self._data, *args, **kwargs))
-
-    def collect(self) -> Any:
-        """Unwrap and return the underlying transformed data."""
-        if isinstance(self._data, Generator):
-            return list(self._data)
-        return self._data
-
-
-def chunk_iterable(iterable: Any, size: int) -> Generator[Tuple[Any, ...], None, None]:
-    """Split any iterable into chunks of specified size using itertools."""
-    iterator = iter(iterable)
-    while chunk := tuple(itertools.islice(iterator, size)):
-        yield chunk
-
-
-def deep_merge_dicts(dict1: Dict[str, Any], dict2: Dict[str, Any]) -> Dict[str, Any]:
-    """Recursively merge two dictionaries into a fresh dictionary."""
-    result = dict(dict1)
-    for key, value in dict2.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = deep_merge_dicts(result[key], value)
-        else:
-            result[key] = value
-    return result
-
-
-def flatten_nested(iterable: Any) -> Generator[Any, None, None]:
-    """Yield elements from arbitrary nested iterables, keeping strings intact."""
-    for item in iterable:
-        if isinstance(item, (list, tuple, set)):
-            yield from flatten_nested(item)
-        else:
-            yield item
-
-
-def safe_extract(data: Dict[str, Any], path: str, default: Any = None) -> Any:
-    """Extract nested dictionary values using dot-notation pathing."""
-    keys = path.split('.')
-    return reduce(
-        lambda val, key: val.get(key, default) if isinstance(val, dict) else default,
-        keys,
-        data
-    )
+def pipe(value: Any, *funcs: Callable[[Any], Any]) -> Any:
+    """
+    Functional composition utility for sequential data processing.
+    """
+    for func in funcs:
+        value = func(value)
+    return value
