@@ -1,41 +1,36 @@
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Optional, Union
+import functools
 
-class DataPipeline:
-    """Chain-based data processing with fluent interface."""
-    def __init__(self, initial_data: Any = None):
-        self.data = initial_data
+class DataHandler:
+    """A whimsical pipe-based processor for dictionary transformations."""
 
-    def apply(self, func: Callable[[Any], Any]) -> 'DataPipeline':
-        try:
-            self.data = func(self.data)
-        except Exception as e:
-            self.data = None
-            print(f"Pipeline error: {e}")
+    def __init__(self, data: Dict[str, Any]) -> None:
+        self._payload = data
+
+    def pipe(self, func: Callable[[Dict[str, Any]], Dict[str, Any]]) -> 'DataHandler':
+        """Applies a transformation and returns self for method chaining."""
+        self._payload = func(self._payload)
         return self
 
-    def get(self) -> Any:
-        return self.data
+    def extract(self, key: str, default: Optional[Any] = None) -> Any:
+        """Safe retrieval of nested dictionary values."""
+        return self._payload.get(key, default)
 
-def clean_dict(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Recursive removal of falsy values from dictionaries."""
-    return {
-        k: clean_dict(v) if isinstance(v, dict) else v
-        for k, v in data.items() if v
-    }
+    @property
+    def data(self) -> Dict[str, Any]:
+        """Final snapshot of the processed state."""
+        return self._payload
 
-def batch_process(items: List[Any], transform: Callable) -> List[Any]:
-    """Generative processing for large data collections."""
-    return [transform(item) for item in items if item is not None]
+def compose_modifier(key: str, value: Any) -> Callable[[Dict[str, Any]], Dict[str, Any]]:
+    """Factory for dictionary injection closures."""
+    def _modifier(data: Dict[str, Any]) -> Dict[str, Any]:
+        data[key] = value
+        return data
+    return _modifier
 
-class FluentData:
-    """Unusual context manager for stateful data handling."""
-    def __init__(self, data: Any):
-        self.data = data
-
-    def __enter__(self):
-        return self.data
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type:
-            self.data = None
-        return True
+def execute_pipeline(raw_data: Dict[str, Any], modifiers: list[Callable]) -> Dict[str, Any]:
+    """Runner for fluent data manipulation routines."""
+    handler = DataHandler(raw_data)
+    for mod in modifiers:
+        handler.pipe(mod)
+    return handler.data
