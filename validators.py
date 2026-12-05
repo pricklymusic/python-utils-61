@@ -1,32 +1,31 @@
-import re
-from typing import Any, Callable, Dict, Optional
+import time
+import functools
+from typing import Callable, Any
 
-def compose_validator(*validators: Callable[[Any], bool]) -> Callable[[Any], bool]:
-    return lambda x: all(v(x) for v in validators)
+def retry_operation(max_attempts: int = 3, delay: float = 1.0):
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            last_exception = None
+            for attempt in range(max_attempts):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_exception = e
+                    if attempt < max_attempts - 1:
+                        time.sleep(delay * (2 ** attempt))
+                        continue
+            raise last_exception
+        return wrapper
+    return decorator
 
-def matches_regex(pattern: str) -> Callable[[str], bool]:
-    compiled = re.compile(pattern)
-    return lambda x: bool(compiled.fullmatch(str(x)))
+class NetworkValidator:
+    def __init__(self, target_host: str):
+        self.target = target_host
 
-def range_inclusive(low: float, high: float) -> Callable[[float], bool]:
-    return lambda x: low <= float(x) <= high
-
-class DataSchema:
-    def __init__(self, rules: Dict[str, Callable[[Any], bool]]):
-        self.rules = rules
-
-    def validate(self, data: Dict[str, Any]) -> Dict[str, bool]:
-        return {k: self.rules[k](data.get(k)) for k in self.rules}
-
-def is_email(val: Any) -> bool:
-    pattern = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
-    return matches_regex(pattern)(val)
-
-def is_non_empty_string(val: Any) -> bool:
-    return isinstance(val, str) and len(val.strip()) > 0
-
-validation_registry = {
-    'email': is_email,
-    'text': is_non_empty_string,
-    'age_adult': range_inclusive(18, 120)
-}
+    @retry_operation(max_attempts=3, delay=0.5)
+    def check_connection(self) -> bool:
+        # simulate network validation logic
+        if self.target == "fail":
+            raise ConnectionError("Host unreachable")
+        return True
