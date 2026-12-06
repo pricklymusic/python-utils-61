@@ -1,37 +1,47 @@
 import functools
-from typing import Any, Callable, Iterable, TypeVar, Dict
+from typing import Any, Callable, Dict, List, Optional, Set
 
-T = TypeVar('T')
 
-def flux_map(data: Iterable[T], transformations: Dict[str, Callable[[T], Any]]) -> Iterable[Dict[str, Any]]:
-    """applies multiple functional transformations to stream-like data structures"""
-    def apply_pipeline(item: T) -> Dict[str, Any]:
-        return {key: func(item) for key, func in transformations.items()}
+class DataStream:
+    """Lazy-style wrapper for chaining collection operations."""
 
-    return map(apply_pipeline, data)
+    def __init__(self, items: List[Any]):
+        self._items = items
 
-def sanitize_deep(obj: Any) -> Any:
-    """recursive filtering of null-ish values using generator expressions"""
-    if isinstance(obj, dict):
-        return {k: sanitize_deep(v) for k, v in obj.items() if v is not None}
-    if isinstance(obj, list):
-        return [sanitize_deep(i) for i in obj if i is not None]
-    return obj
+    def map(self, fn: Callable[[Any], Any]) -> "DataStream":
+        return DataStream([fn(item) for item in self._items])
 
-class DataPipe:
-    """monadic interface for chainable data transformations"""
-    def __init__(self, value: Any):
-        self.value = value
+    def filter(self, predicate: Callable[[Any], bool]) -> "DataStream":
+        return DataStream([item for item in self._items if predicate(item)])
 
-    def pipe(self, func: Callable[[Any], Any]) -> 'DataPipe':
-        return DataPipe(func(self.value))
+    def collect(self) -> List[Any]:
+        return list(self._items)
 
-    def unwrap(self) -> Any:
-        return self.value
+    def __rshift__(self, fn: Callable[["DataStream"], Any]) -> Any:
+        return fn(self)
 
-# Example usage demonstration
-if __name__ == '__main__':
-    raw_data = [{'a': 1, 'b': None}, {'a': 3, 'b': 4}]
-    pipeline = {'doubled': lambda x: x['a'] * 2, 'original': lambda x: x['a']}
-    processed = list(flux_map(raw_data, pipeline))
-    print(sanitize_deep(processed))
+
+def flatten_dict(d: Dict[str, Any], parent_key: str = "", sep: str = ".") -> Dict[str, Any]:
+    """Flattens nested dictionaries into single-level dictionary using delimiter keys."""
+    items: List[tuple] = []
+    for k, v in d.items():
+        new_key = f"{parent_key}{sep}{k}" if parent_key else str(k)
+        if isinstance(v, dict) and v:
+            items.extend(flatten_dict(v, new_key, sep=sep).items())
+        else:
+            items.append((new_key, v))
+    return dict(items)
+
+
+def sanitize_payload(payload: Dict[str, Any], null_values: Optional[Set[Any]] = None) -> Dict[str, Any]:
+    """Recursively purges unwanted null or empty values from a dataset payload."""
+    targets = null_values if null_values is not None else {None, "", [], {}}
+    cleaned = {}
+    for k, v in payload.items():
+        if isinstance(v, dict):
+            res = sanitize_payload(v, targets)
+            if res not in targets:
+                cleaned[k] = res
+        elif v not in targets:
+            cleaned[k] = v
+    return cleaned
