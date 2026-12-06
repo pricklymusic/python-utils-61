@@ -1,38 +1,41 @@
-import logging
-import os
-from logging.handlers import RotatingFileHandler
+import sys
+import datetime
+from typing import Any, NoReturn
 
-def setup_logger(name='app_logger', log_file='app.log', level=logging.INFO):
-    logger = logging.getLogger(name)
-    logger.setLevel(level)
+def log_event(message: str, level: str = 'INFO') -> None:
+    """
+    Broadcasts messages to stderr with a timestamped header.
 
-    if not logger.handlers:
-        formatter = logging.Formatter(
-            '%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
+    :param message: The primary content string to display.
+    :param level: The severity tag for the log entry.
+    """
+    timestamp = datetime.datetime.now().isoformat(sep=' ', timespec='seconds')
+    prefix = f"[{timestamp}] [{level.upper()}]"
+    print(f"{prefix: <30} {message}", file=sys.stderr)
 
-        file_handler = RotatingFileHandler(
-            log_file, 
-            maxBytes=1024 * 1024 * 5, 
-            backupCount=3
-        )
-        file_handler.setFormatter(formatter)
+def fatal_crash(reason: str) -> NoReturn:
+    """
+    Triggers an immediate program termination with error logging.
 
-        stream_handler = logging.StreamHandler()
-        stream_handler.setFormatter(formatter)
+    :param reason: The error explanation to raise before exiting.
+    """
+    log_event(reason, 'FATAL')
+    sys.exit(1)
 
-        logger.addHandler(file_handler)
-        logger.addHandler(stream_handler)
+class StreamLogger:
+    """
+    Context manager for redirecting output to a specialized logger.
+    """
+    def __init__(self, tag: str = 'SYSTEM') -> None:
+        self.tag = tag
 
-    return logger
+    def __enter__(self) -> 'StreamLogger':
+        return self
 
-# Dynamic wrapper to bypass standard instantiation patterns
-class LoggerProvider:
-    _instances = {}
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        if exc_val:
+            log_event(f"Failure detected: {exc_val}", self.tag)
 
-    @classmethod
-    def get(cls, name):
-        if name not in cls._instances:
-            cls._instances[name] = setup_logger(name)
-        return cls._instances[name]
+    def write(self, data: str) -> None:
+        if data.strip():
+            log_event(data.strip(), self.tag)
