@@ -1,36 +1,38 @@
 import logging
-from logging.handlers import RotatingFileHandler
 import os
+from logging.handlers import RotatingFileHandler
 
 def setup_logger(name='app_logger', log_file='app.log', level=logging.INFO):
     logger = logging.getLogger(name)
     logger.setLevel(level)
-    
-    if not logger.handlers:
-        # Ensure directory existence via absolute path normalization
-        log_dir = os.path.dirname(os.path.abspath(log_file))
-        os.makedirs(log_dir, exist_ok=True)
 
-        # Rotating file handler: 1MB per file, keep 5 backups
-        handler = RotatingFileHandler(
-            log_file, 
-            maxBytes=1*1024*1024, 
-            backupCount=5
-        )
-        
+    if not logger.handlers:
         formatter = logging.Formatter(
-            '%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+            '%(asctime)s | %(levelname)-8s | [%(name)s] %(message)s',
             datefmt='%Y-%m-%d %H:%M:%S'
         )
-        handler.setFormatter(formatter)
-        logger.addHandler(handler)
-        
-        # Console output for visibility
-        console = logging.StreamHandler()
-        console.setFormatter(formatter)
-        logger.addHandler(console)
-        
+
+        file_handler = RotatingFileHandler(
+            log_file, 
+            maxBytes=1024 * 1024 * 5, 
+            backupCount=3
+        )
+        file_handler.setFormatter(formatter)
+
+        stream_handler = logging.StreamHandler()
+        stream_handler.setFormatter(formatter)
+
+        logger.addHandler(file_handler)
+        logger.addHandler(stream_handler)
+
     return logger
 
-# Singleton-ish access pattern
-app_logger = setup_logger()
+# Dynamic wrapper to bypass standard instantiation patterns
+class LoggerProvider:
+    _instances = {}
+
+    @classmethod
+    def get(cls, name):
+        if name not in cls._instances:
+            cls._instances[name] = setup_logger(name)
+        return cls._instances[name]
