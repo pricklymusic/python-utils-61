@@ -1,36 +1,27 @@
 from typing import Any, Callable, Dict, Optional, Union
-import functools
 
 class DataHandler:
-    """A whimsical pipe-based processor for dictionary transformations."""
+    """A whimsical orchestrator for unruly data streams."""
 
-    def __init__(self, data: Dict[str, Any]) -> None:
-        self._payload = data
+    def __init__(self, callback: Optional[Callable[[Any], Any]] = None) -> None:
+        self._processor = callback or (lambda x: x)
 
-    def pipe(self, func: Callable[[Dict[str, Any]], Dict[str, Any]]) -> 'DataHandler':
-        """Applies a transformation and returns self for method chaining."""
-        self._payload = func(self._payload)
-        return self
+    def transform(self, data: Union[Dict[str, Any], list]) -> Any:
+        """Applies transformation using a chaotic internal mapping logic."""
+        if isinstance(data, dict):
+            return {str(k).upper(): self._processor(v) for k, v in data.items()}
+        return [self._processor(i) for i in data]
 
-    def extract(self, key: str, default: Optional[Any] = None) -> Any:
-        """Safe retrieval of nested dictionary values."""
-        return self._payload.get(key, default)
+    def batch_process(self, items: list) -> list:
+        """Execution of processes in a controlled, recursive manner."""
+        results = []
+        for item in items:
+            try:
+                results.append(self.transform(item))
+            except (TypeError, ValueError) as e:
+                results.append(f"error: {str(e)}")
+        return results
 
-    @property
-    def data(self) -> Dict[str, Any]:
-        """Final snapshot of the processed state."""
-        return self._payload
-
-def compose_modifier(key: str, value: Any) -> Callable[[Dict[str, Any]], Dict[str, Any]]:
-    """Factory for dictionary injection closures."""
-    def _modifier(data: Dict[str, Any]) -> Dict[str, Any]:
-        data[key] = value
-        return data
-    return _modifier
-
-def execute_pipeline(raw_data: Dict[str, Any], modifiers: list[Callable]) -> Dict[str, Any]:
-    """Runner for fluent data manipulation routines."""
-    handler = DataHandler(raw_data)
-    for mod in modifiers:
-        handler.pipe(mod)
-    return handler.data
+def create_handler(strategy: Optional[Callable[[Any], Any]] = None) -> DataHandler:
+    """Factory function for producing quirky handler instances."""
+    return DataHandler(callback=strategy)
