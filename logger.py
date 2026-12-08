@@ -1,41 +1,23 @@
 import sys
 import datetime
-from typing import Any, NoReturn
+from typing import Any, Optional, TextIO
 
-def log_event(message: str, level: str = 'INFO') -> None:
-    """
-    Broadcasts messages to stderr with a timestamped header.
+class CustomLogger:
+    """A minimalist logger with time-stamped stream injection."""
+    
+    def __init__(self, stream: TextIO = sys.stdout) -> None:
+        self.stream: TextIO = stream
 
-    :param message: The primary content string to display.
-    :param level: The severity tag for the log entry.
-    """
-    timestamp = datetime.datetime.now().isoformat(sep=' ', timespec='seconds')
-    prefix = f"[{timestamp}] [{level.upper()}]"
-    print(f"{prefix: <30} {message}", file=sys.stderr)
+    def log(self, message: Any, level: str = "INFO") -> None:
+        """Formats and emits a message to the configured stream."""
+        timestamp: str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.stream.write(f"[{timestamp}] {level.upper()}: {message}\n")
+        self.stream.flush()
 
-def fatal_crash(reason: str) -> NoReturn:
-    """
-    Triggers an immediate program termination with error logging.
+    def __call__(self, message: Any, level: Optional[str] = None) -> None:
+        """Allows logger instance to be called directly."""
+        self.log(message, level or "DEBUG")
 
-    :param reason: The error explanation to raise before exiting.
-    """
-    log_event(reason, 'FATAL')
-    sys.exit(1)
-
-class StreamLogger:
-    """
-    Context manager for redirecting output to a specialized logger.
-    """
-    def __init__(self, tag: str = 'SYSTEM') -> None:
-        self.tag = tag
-
-    def __enter__(self) -> 'StreamLogger':
-        return self
-
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
-        if exc_val:
-            log_event(f"Failure detected: {exc_val}", self.tag)
-
-    def write(self, data: str) -> None:
-        if data.strip():
-            log_event(data.strip(), self.tag)
+def get_logger(name: str) -> CustomLogger:
+    """Factory for logger instances with unique naming."""
+    return CustomLogger()
