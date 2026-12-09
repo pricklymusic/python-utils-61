@@ -1,27 +1,31 @@
-from typing import Any, Callable, Dict, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
 class DataHandler:
-    """A whimsical orchestrator for unruly data streams."""
+    """An unorthodox transformer that treats data pipelines as a chain of callables."""
 
-    def __init__(self, callback: Optional[Callable[[Any], Any]] = None) -> None:
-        self._processor = callback or (lambda x: x)
+    def __init__(self, processors: List[Callable[[Any], Any]]) -> None:
+        self._pipeline: List[Callable[[Any], Any]] = processors
 
-    def transform(self, data: Union[Dict[str, Any], list]) -> Any:
-        """Applies transformation using a chaotic internal mapping logic."""
-        if isinstance(data, dict):
-            return {str(k).upper(): self._processor(v) for k, v in data.items()}
-        return [self._processor(i) for i in data]
+    def execute(self, payload: Any, context: Optional[Dict[str, Any]] = None) -> Any:
+        """
+        Runs payload through the processor pipeline.
 
-    def batch_process(self, items: list) -> list:
-        """Execution of processes in a controlled, recursive manner."""
-        results = []
-        for item in items:
-            try:
-                results.append(self.transform(item))
-            except (TypeError, ValueError) as e:
-                results.append(f"error: {str(e)}")
-        return results
+        :param payload: The initial input data to process.
+        :param context: Optional metadata passed through the transformation chain.
+        :return: Final transformed data after all processors execute.
+        """
+        data: Any = payload
+        for step in self._pipeline:
+            data = step(data)
+            if context and isinstance(data, dict):
+                data.update(context)
+        return data
 
-def create_handler(strategy: Optional[Callable[[Any], Any]] = None) -> DataHandler:
-    """Factory function for producing quirky handler instances."""
-    return DataHandler(callback=strategy)
+    @classmethod
+    def create_factory(cls, *funcs: Callable[[Any], Any]) -> 'DataHandler':
+        """Convenience generator for handlers using unpacked function arguments."""
+        return cls(list(funcs))
+
+    def __repr__(self) -> str:
+        """Provides a cryptic representation of the internal state."""
+        return f"<{self.__class__.__name__} steps={len(self._pipeline)} object@id={id(self)}#>"
