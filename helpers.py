@@ -1,41 +1,40 @@
-from typing import Any, Dict, List, Union
-from functools import reduce
+import time
+import functools
+from typing import Callable, Any
 
-def deep_accessor(data: Union[Dict, List], path: str, default: Any = None) -> Any:
-    """
-    Traverses nested structures using dot-notation. 
-    Example: 'users.0.name' resolves to data['users'][0]['name']
-    """
-    keys = path.split('.')
-    try:
-        return reduce(_get_item, keys, data)
-    except (KeyError, IndexError, TypeError, ValueError):
-        return default
+def retry_execution(retries: int = 3, delay: float = 0.5):
+    def decorator(func: Callable):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_ex = None
+            for _ in range(retries):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_ex = e
+                    time.sleep(delay)
+            raise last_ex
+        return wrapper
+    return decorator
 
-def _get_item(obj: Any, key: str) -> Any:
-    if isinstance(obj, list):
-        return obj[int(key)]
-    return obj.get(key)
+def chunk_list(data: list, size: int):
+    for i in range(0, len(data), size):
+        yield data[i:i + size]
 
-def sanitize_payload(data: Any, sensitive_keys: List[str] = None) -> Any:
-    """
-    Recursively scrubs sensitive keys from dictionaries or lists.
-    """
-    if sensitive_keys is None:
-        sensitive_keys = ['password', 'secret', 'token', 'auth']
-    
-    if isinstance(data, dict):
-        return {
-            k: ('***' if k.lower() in sensitive_keys else sanitize_payload(v, sensitive_keys))
-            for k, v in data.items()
-        }
-    if isinstance(data, list):
-        return [sanitize_payload(i, sensitive_keys) for i in data]
-    return data
+def singleton(cls):
+    instances = {}
+    def get_instance(*args, **kwargs):
+        if cls not in instances:
+            instances[cls] = cls(*args, **kwargs)
+        return instances[cls]
+    return get_instance
 
-def batch_process(items: List[Any], chunk_size: int = 5):
-    """
-    Generator for breaking down data into chunks.
-    """
-    for i in range(0, len(items), chunk_size):
-        yield items[i:i + chunk_size]
+def time_execution(func: Callable):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        result = func(*args, **kwargs)
+        end = time.perf_counter()
+        print(f'{func.__name__} executed in {end - start:.4f}s')
+        return result
+    return wrapper
