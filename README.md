@@ -1,13 +1,13 @@
 # python-utils-61
 
-A comprehensive collection of production-ready Python utility functions designed to streamline daily development tasks. This library bridges common gaps in the standard library by providing robust, performance-oriented helpers for data manipulation and system operations.
+A comprehensive collection of production-ready Python utility functions designed to streamline daily development tasks. This library focuses on performance, type safety, and minimizing boilerplate code for common data manipulation and file-system operations.
 
 ## Features
 
-*   **Robust File I/O:** Simplified context-managed helpers for recursive directory scanning and atomic file writes.
-*   **Performance Decorators:** Lightweight decorators for memoization, execution time profiling, and circuit-breaker patterns.
-*   **String Sanitization:** Comprehensive utilities for normalizing complex text inputs, slugification, and automated ANSI color striping.
-*   **Data Structures:** Specialized wrappers for nested dictionary merging and thread-safe dictionary caching.
+*   **Robust File Operations:** Simplified wrappers for recursive directory traversal and intelligent file handling with automatic path resolution.
+*   **Data Converters:** Optimized helpers for transforming complex JSON payloads into dataclasses or nested dictionary structures.
+*   **Performance Decorators:** Built-in tools for easy execution timing and memoization to optimize computationally expensive routines.
+*   **String Sanitization:** Comprehensive set of regex-powered cleaners for normalizing input data and handling unicode inconsistencies.
 
 ## Installation
 
@@ -25,38 +25,30 @@ python-utils-61>=1.0.0
 
 ## Basic Usage
 
-Quickly leverage the utility decorators to profile function execution times or perform complex dictionary merges:
+Quickly leverage the utility decorators or file handlers in your project:
 
 ```python
-from pyutils61 import profile_execution, merge_nested
+from pyutils61.decorators import time_execution
+from pyutils61.file_tools import list_files_by_extension
 
-# Profile your functions with a simple decorator
-@profile_execution
-def heavy_task():
-    return sum(range(1000000))
+# Measure function performance
+@time_execution
+def process_data():
+    return [x**2 for x in range(1000)]
 
-# Seamlessly merge deeply nested configuration dictionaries
-base_config = {"api": {"port": 80, "debug": False}}
-update = {"api": {"debug": True}}
+# Retrieve all .log files in a directory
+logs = list_files_by_extension('./logs', 'log')
 
-final_config = merge_nested(base_config, update)
-print(final_config)
-# Output: {'api': {'port': 80, 'debug': True}}
+print(f"Found {len(logs)} log files.")
+process_data()
 ```
 
-## Development
+## Contributing
 
-To contribute to this project, clone the repository and install the development dependencies:
-
-```bash
-git clone https://github.com/Developer/python-utils-61.git
-cd python-utils-61
-pip install -r requirements-dev.txt
-pytest tests/
-```
+Contributions are welcome! Please feel free to submit a Pull Request or open an issue for feature requests or bug reports. Ensure all new code maintains 100% test coverage using `pytest`.
 
 ## License
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Distributed under the MIT License. See `LICENSE` for more information.
+This project is licensed under the terms of the MIT license.
