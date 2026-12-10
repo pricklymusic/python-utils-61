@@ -1,42 +1,45 @@
-import sys
-import functools
-
-class UnrecoverableError(Exception):
-    """Base exception for python-utils-61 errors."""
+class BaseUtilityError(Exception):
     pass
 
-def silent_failure(fallback=None):
-    """Decorator that swallows errors and returns a default value."""
+class DataValidationError(BaseUtilityError):
+    pass
+
+class ConfigurationMissingError(BaseUtilityError):
+    pass
+
+def panic_if(condition, message, exception_cls=BaseUtilityError):
+    if condition:
+        raise exception_cls(message)
+
+def silent_suppressor(*exceptions):
     def decorator(func):
-        @functools.wraps(func)
         def wrapper(*args, **kwargs):
             try:
                 return func(*args, **kwargs)
-            except Exception as e:
-                print(f"[!] Silenced error in {func.__name__}: {e}", file=sys.stderr)
-                return fallback
+            except exceptions:
+                return None
         return wrapper
     return decorator
 
-def retry_with_backoff(retries=3):
-    """Retry wrapper with exponential-like sleep logic."""
-    import time
+def retry_or_fail(max_attempts=3):
     def decorator(func):
-        @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            last_err = None
-            for i in range(retries):
+            last_exc = None
+            for _ in range(max_attempts):
                 try:
                     return func(*args, **kwargs)
                 except Exception as e:
-                    last_err = e
-                    time.sleep(0.1 * (2 ** i))
-            raise last_err
+                    last_exc = e
+            raise last_exc
         return wrapper
     return decorator
 
-def guard_range(val, min_v, max_v):
-    """Validates range and raises specific errors."""
-    if not (min_v <= val <= max_v):
-        raise UnrecoverableError(f"Value {val} outside bounds [{min_v}, {max_v}]")
-    return val
+class ExceptionSentinel:
+    def __init__(self, default=None):
+        self.default = default
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        return True
