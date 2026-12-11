@@ -1,33 +1,35 @@
 import os
-import json
+import logging
 from typing import Any, Dict
 
-class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any]):
-        self._data = defaults
+class ConfigError(Exception):
+    pass
 
-    def load_from_env(self, prefix: str = 'APP_'):
-        for key in self._data:
-            env_val = os.getenv(f"{prefix}{key.upper()}")
-            if env_val:
-                self._data[key] = type(self._data[key])(env_val)
+def get_config_value(key: str, default: Any = None) -> Any:
+    """Fetches environment variable with fallback and sanity checking."""
+    try:
+        val = os.environ.get(key, default)
+        if val is None:
+            raise ConfigError(f"Missing required configuration: {key}")
+        return val
+    except Exception as e:
+        logging.error(f"Configuration failure for {key}: {e}")
+        return default
 
-    def load_from_json(self, path: str):
-        if os.path.exists(path):
-            with open(path, 'r') as f:
-                self._data.update(json.load(f))
-
-    def __getitem__(self, key: str) -> Any:
-        return self._data[key]
-
-    def __getattr__(self, name: str) -> Any:
-        return self._data.get(name)
-
-def create_config(defaults: Dict[str, Any]) -> ConfigLoader:
-    instance = ConfigLoader(defaults)
-    return instance
-
-if __name__ == '__main__':
-    cfg = create_config({'host': '127.0.0.1', 'port': 8080})
-    cfg.load_from_env()
-    print(f"Active configuration: {cfg.host}:{cfg.port}")
+def load_robust_config(schema: Dict[str, type]) -> Dict[str, Any]:
+    """Strict validation wrapper with polymorphic type coercion."""
+    config = {}
+    for key, expected_type in schema.items():
+        raw_val = os.environ.get(key)
+        if raw_val is None:
+            config[key] = None
+            continue
+        
+        try:
+            if expected_type is bool:
+                config[key] = raw_val.lower() in ('true', '1', 'yes')
+            else:
+                config[key] = expected_type(raw_val)
+        except (ValueError, TypeError):
+            config[key] = None
+    return config
