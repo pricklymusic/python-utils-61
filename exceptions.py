@@ -1,45 +1,50 @@
-class BaseUtilityError(Exception):
+import functools
+import logging
+
+class UtilityError(Exception):
+    """Base exception for the python-utils-61 package."""
     pass
 
-class DataValidationError(BaseUtilityError):
+class ConfigurationError(UtilityError):
+    """Raised when config validation fails."""
     pass
 
-class ConfigurationMissingError(BaseUtilityError):
-    pass
-
-def panic_if(condition, message, exception_cls=BaseUtilityError):
-    if condition:
-        raise exception_cls(message)
-
-def silent_suppressor(*exceptions):
+def silent_fail(default=None):
+    """Decorator that swallows exceptions and returns a default."""
     def decorator(func):
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
             try:
                 return func(*args, **kwargs)
-            except exceptions:
-                return None
+            except Exception as e:
+                logging.error(f"Silent failure in {func.__name__}: {e}")
+                return default
         return wrapper
     return decorator
 
-def retry_or_fail(max_attempts=3):
+def enforce_type(expected_type):
+    """Runtime type check decorator for function outputs."""
     def decorator(func):
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            last_exc = None
-            for _ in range(max_attempts):
+            result = func(*args, **kwargs)
+            if not isinstance(result, expected_type):
+                raise UtilityError(f"Expected {expected_type}, got {type(result)}")
+            return result
+        return wrapper
+    return decorator
+
+def retry_on_failure(retries=3):
+    """Simple retry logic for unstable operations."""
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            last_err = None
+            for _ in range(retries):
                 try:
                     return func(*args, **kwargs)
                 except Exception as e:
-                    last_exc = e
-            raise last_exc
+                    last_err = e
+            raise last_err
         return wrapper
     return decorator
-
-class ExceptionSentinel:
-    def __init__(self, default=None):
-        self.default = default
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        return True
