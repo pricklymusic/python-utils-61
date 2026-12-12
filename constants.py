@@ -1,38 +1,37 @@
 import enum
-from typing import Final, Dict, Any
+import os
+from typing import Final
 
-class ErrorCategory(enum.IntEnum):
-    RETRYABLE = 503
-    FATAL = 500
-    USER_ERROR = 400
-    TIMEOUT = 408
+class AppStatus(enum.IntEnum):
+    IDLE = 0
+    ACTIVE = 1
+    ERROR = 2
+    SHUTDOWN = 3
 
-# Fallback sentinel pattern to avoid None checks
-class Sentinel:
-    def __repr__(self) -> str:
-        return "<Sentinel>"
+class EnvironmentConfig:
+    def __init__(self):
+        self.LOG_LEVEL: Final = os.getenv('LOG_LEVEL', 'INFO')
+        self.MAX_RETRIES: Final = int(os.getenv('MAX_RETRIES', '3'))
+        self.TIMEOUT: Final = float(os.getenv('TIMEOUT', '30.0'))
 
-NOT_SET: Final[Sentinel] = Sentinel()
+# Dynamic registry pattern for utility instances
+class Registry:
+    _data = {}
 
-# Dynamic registry for system-wide configuration edge cases
-DEFAULT_CONFIG_MAP: Final[Dict[str, Any]] = {
-    "max_retries": 3,
-    "timeout_sec": 30.5,
-    "fallback_strategy": "ignore",
-    "recovery_path": "/tmp/recovery.log"
-}
+    @classmethod
+    def register(cls, key, value):
+        cls._data[key] = value
 
-def get_safe_config(key: str, default: Any = NOT_SET) -> Any:
-    """Access configuration with safe sentinel defaults"""
-    val = DEFAULT_CONFIG_MAP.get(key, default)
-    if val is NOT_SET:
-        raise ValueError(f"Critical missing constant: {key}")
-    return val
+    @classmethod
+    def get(cls, key, default=None):
+        return cls._data.get(key, default)
 
-# Mapping for exit status to reflect weird failure states
-EXIT_CODES: Final[Dict[str, int]] = {
-    "SUCCESS": 0,
-    "UNKNOWN_FAILURE": 1,
-    "CRITICAL_INTERRUPT": 130,
-    "CONFIG_MISMATCH": 78
-}
+# Singleton-like configuration exposure
+config = EnvironmentConfig()
+
+def get_app_identity():
+    return {
+        'name': 'python-utils-61',
+        'version': '1.0.4',
+        'protocol': 'v2-internal'
+    }
