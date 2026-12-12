@@ -1,40 +1,45 @@
-import time
 import functools
-from typing import Callable, Any
+import collections
+import threading
 
-def retry_execution(retries: int = 3, delay: float = 0.5):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for _ in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    time.sleep(delay)
-            raise last_ex
-        return wrapper
-    return decorator
+class Memoizer:
+    def __init__(self, func, capacity=1024):
+        self.func = func
+        self.capacity = capacity
+        self.cache = collections.OrderedDict()
+        self.lock = threading.Lock()
 
-def chunk_list(data: list, size: int):
-    for i in range(0, len(data), size):
-        yield data[i:i + size]
-
-def singleton(cls):
-    instances = {}
-    def get_instance(*args, **kwargs):
-        if cls not in instances:
-            instances[cls] = cls(*args, **kwargs)
-        return instances[cls]
-    return get_instance
-
-def time_execution(func: Callable):
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        start = time.perf_counter()
-        result = func(*args, **kwargs)
-        end = time.perf_counter()
-        print(f'{func.__name__} executed in {end - start:.4f}s')
+    def __call__(self, *args, **kwargs):
+        key = (args, frozenset(kwargs.items()))
+        with self.lock:
+            if key in self.cache:
+                self.cache.move_to_end(key)
+                return self.cache[key]
+        
+        result = self.func(*args, **kwargs)
+        
+        with self.lock:
+            self.cache[key] = result
+            self.cache.move_to_end(key)
+            if len(self.cache) > self.capacity:
+                self.cache.popitem(last=False)
         return result
-    return wrapper
+
+def optimized_compute(func):
+    return functools.wraps(func)(Memoizer(func))
+
+def batch_process(data, chunk_size=100):
+    for i in range(0, len(data), chunk_size):
+        yield data[i:i + chunk_size]
+
+def fast_flatten(nested_list):
+    return [item for sublist in nested_list for item in sublist]
+
+class PerformanceRegistry:
+    _storage = {}
+    @classmethod
+    def register_metric(cls, name, value):
+        cls._storage[name] = value
+    @classmethod
+    def get_all(cls):
+        return cls._storage.copy()
