@@ -1,43 +1,50 @@
 import functools
-from typing import Any, Callable, TypeVar, Optional
+import logging
+from typing import Callable, Any
 
-T = TypeVar('T')
+class Pipeline:
+    def __init__(self, *steps: Callable[[Any], Any]):
+        self._steps = steps
 
-class DataTransformer:
-    def __init__(self, data: Any):
-        self.data = data
+    def __call__(self, initial_value: Any) -> Any:
+        return functools.reduce(lambda val, func: func(val), self._steps, initial_value)
 
-    def __rshift__(self, func: Callable[[Any], Any]) -> 'DataTransformer':
+def memoize_with_expiry(ttl: int):
+    def decorator(func: Callable):
+        cache = {}
+        @functools.wraps(func)
+        def wrapper(*args):
+            import time
+            now = time.time()
+            if args in cache:
+                result, timestamp = cache[args]
+                if now - timestamp < ttl:
+                    return result
+            result = func(*args)
+            cache[args] = (result, now)
+            return result
+        return wrapper
+    return decorator
+
+def robust_execution(func: Callable):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
         try:
-            return DataTransformer(func(self.data))
+            return func(*args, **kwargs)
         except Exception as e:
-            return DataTransformer(e)
+            logging.error(f"execution failed in {func.__name__}: {e}")
+            return None
+    return wrapper
 
-    def __repr__(self) -> str:
-        return f"DataTransformer({repr(self.data)})"
+class Registry:
+    def __init__(self):
+        self._items = {}
 
-def pipe(data: Any, *funcs: Callable[[Any], Any]) -> Any:
-    """
-    Chain transformations using bitwise right-shift operator or simple iteration.
-    """
-    res = data
-    for f in funcs:
-        res = f(res)
-    return res
+    def register(self, key: str):
+        def decorator(obj):
+            self._items[key] = obj
+            return obj
+        return decorator
 
-def safe_get(data: dict, path: str, default: Any = None) -> Any:
-    """
-    Access nested dictionary keys using dot notation strings.
-    """
-    try:
-        return functools.reduce(lambda d, key: d.get(key, {}), path.split('.'), data)
-    except AttributeError:
-        return default
-
-def compose_handlers(*funcs: Callable) -> Callable:
-    """
-    Functional composition of data processing pipeline.
-    """
-    def composite(initial: Any) -> Any:
-        return functools.reduce(lambda v, f: f(v), funcs, initial)
-    return composite
+    def get(self, key: str) -> Any:
+        return self._items.get(key)
