@@ -1,31 +1,29 @@
-import json
 import os
+import json
 from typing import Any, Dict
 
 class ConfigLoader:
-    """Dynamic dictionary configuration wrapper with fallback capabilities."""
     def __init__(self, defaults: Dict[str, Any] = None):
-        self._data = defaults or {}
+        self._config = defaults or {}
 
-    def load_json(self, filepath: str) -> None:
-        if os.path.exists(filepath):
-            with open(filepath, 'r') as f:
-                self._data.update(json.load(f))
+    def load_from_json(self, path: str) -> 'ConfigLoader':
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                self._config.update(json.load(f))
+        return self
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self._data:
-            return self._data[name]
-        raise AttributeError(f"Key '{name}' not found in configuration")
+    def load_from_env(self, prefix: str = 'APP_') -> 'ConfigLoader':
+        for key, value in os.environ.items():
+            if key.startswith(prefix):
+                clean_key = key[len(prefix):].lower()
+                self._config[clean_key] = value
+        return self
+
+    def get(self, key: str, fallback: Any = None) -> Any:
+        return self._config.get(key, fallback)
 
     def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+        return self._config[key]
 
     def __repr__(self) -> str:
-        return f"Config(keys={list(self._data.keys())})"
-
-def get_config(overrides: Dict[str, Any] = None) -> ConfigLoader:
-    defaults = {"host": "localhost", "port": 8080, "debug": False}
-    cfg = ConfigLoader(defaults)
-    if overrides:
-        cfg._data.update(overrides)
-    return cfg
+        return f"<ConfigLoader keys={list(self._config.keys())}>"
