@@ -1,35 +1,31 @@
+import json
 import os
-import logging
 from typing import Any, Dict
 
-class ConfigError(Exception):
-    pass
+class ConfigLoader:
+    """Dynamic dictionary configuration wrapper with fallback capabilities."""
+    def __init__(self, defaults: Dict[str, Any] = None):
+        self._data = defaults or {}
 
-def get_config_value(key: str, default: Any = None) -> Any:
-    """Fetches environment variable with fallback and sanity checking."""
-    try:
-        val = os.environ.get(key, default)
-        if val is None:
-            raise ConfigError(f"Missing required configuration: {key}")
-        return val
-    except Exception as e:
-        logging.error(f"Configuration failure for {key}: {e}")
-        return default
+    def load_json(self, filepath: str) -> None:
+        if os.path.exists(filepath):
+            with open(filepath, 'r') as f:
+                self._data.update(json.load(f))
 
-def load_robust_config(schema: Dict[str, type]) -> Dict[str, Any]:
-    """Strict validation wrapper with polymorphic type coercion."""
-    config = {}
-    for key, expected_type in schema.items():
-        raw_val = os.environ.get(key)
-        if raw_val is None:
-            config[key] = None
-            continue
-        
-        try:
-            if expected_type is bool:
-                config[key] = raw_val.lower() in ('true', '1', 'yes')
-            else:
-                config[key] = expected_type(raw_val)
-        except (ValueError, TypeError):
-            config[key] = None
-    return config
+    def __getattr__(self, name: str) -> Any:
+        if name in self._data:
+            return self._data[name]
+        raise AttributeError(f"Key '{name}' not found in configuration")
+
+    def __getitem__(self, key: str) -> Any:
+        return self._data[key]
+
+    def __repr__(self) -> str:
+        return f"Config(keys={list(self._data.keys())})"
+
+def get_config(overrides: Dict[str, Any] = None) -> ConfigLoader:
+    defaults = {"host": "localhost", "port": 8080, "debug": False}
+    cfg = ConfigLoader(defaults)
+    if overrides:
+        cfg._data.update(overrides)
+    return cfg
