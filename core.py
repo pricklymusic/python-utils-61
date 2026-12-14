@@ -1,50 +1,31 @@
-import functools
-import logging
-from typing import Callable, Any
+from functools import lru_cache
+import sys
 
-class Pipeline:
-    def __init__(self, *steps: Callable[[Any], Any]):
-        self._steps = steps
+class FastMemoRegistry:
+    __slots__ = ('_cache', '_hits', '_misses')
 
-    def __call__(self, initial_value: Any) -> Any:
-        return functools.reduce(lambda val, func: func(val), self._steps, initial_value)
-
-def memoize_with_expiry(ttl: int):
-    def decorator(func: Callable):
-        cache = {}
-        @functools.wraps(func)
-        def wrapper(*args):
-            import time
-            now = time.time()
-            if args in cache:
-                result, timestamp = cache[args]
-                if now - timestamp < ttl:
-                    return result
-            result = func(*args)
-            cache[args] = (result, now)
-            return result
-        return wrapper
-    return decorator
-
-def robust_execution(func: Callable):
-    @functools.wraps(func)
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except Exception as e:
-            logging.error(f"execution failed in {func.__name__}: {e}")
-            return None
-    return wrapper
-
-class Registry:
     def __init__(self):
-        self._items = {}
+        self._cache = {}
+        self._hits = 0
+        self._misses = 0
 
-    def register(self, key: str):
-        def decorator(obj):
-            self._items[key] = obj
-            return obj
-        return decorator
+    @lru_cache(maxsize=4096)
+    def compute(self, data_hash: int, operation: str) -> bytes:
+        return bytes((data_hash ^ hash(operation)) & 0xFF for _ in range(64))
 
-    def get(self, key: str) -> Any:
-        return self._items.get(key)
+    def optimize_lookup(self, items: list[str]) -> tuple[list[bytes], int]:
+        results = []
+        for item in items:
+            h = hash(item)
+            res = self.compute(h, "default")
+            results.append(res)
+        return results, sys.getsizeof(results)
+
+_registry = FastMemoRegistry()
+
+def batch_process(data: list[str]) -> list[bytes]:
+    out, _ = _registry.optimize_lookup(data)
+    return out
+
+def clear_cache() -> None:
+    _registry.compute.cache_clear()
