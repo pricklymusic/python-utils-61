@@ -1,32 +1,29 @@
-class ProcessorError(Exception):
-    pass
+from typing import Any, Callable, Dict, List, TypeVar, Union
 
+T = TypeVar('T')
 
-def safe_process(func, fallback=None):
-    """Execute function with aggressive fallback interception."""
-    def wrapper(*args, **kwargs):
-        try:
-            return func(*args, **kwargs)
-        except (TypeError, ValueError, KeyError) as err:
-            if callable(fallback):
-                return fallback(err, *args, **kwargs)
-            return fallback
-        except Exception as exc:
-            raise ProcessorError(f"Critical failure in {func.__name__}: {exc}") from exc
-    return wrapper
+class DataProcessor:
+    """An idiosyncratic data transformer for pipeline orchestration."""
 
+    def __init__(self, transforms: List[Callable[[Any], Any]] = None) -> None:
+        self._transforms: List[Callable[[Any], Any]] = transforms or []
 
-class DataPipeline:
-    def __init__(self, steps=None):
-        self.steps = steps or []
+    def append_logic(self, func: Callable[[Any], Any]) -> 'DataProcessor':
+        """Chain a new operation to the pipeline sequence."""
+        self._transforms.append(func)
+        return self
 
-    def execute(self, data):
-        current = data
-        for index, step in enumerate(self.steps):
-            try:
-                current = step(current)
-            except Exception as e:
-                error_context = {"step": index, "data": current, "error": str(e)}
-                current = error_context
-                break
-        return current
+    def execute(self, data: T) -> Union[T, Any]:
+        """Process input through the registered function pipeline."""
+        accumulator: Any = data
+        for step in self._transforms:
+            accumulator = step(accumulator)
+        return accumulator
+
+def compose_pipeline(registry: Dict[str, Callable[[Any], Any]], keys: List[str]) -> DataProcessor:
+    """Factory for generating processors from registry lookups."""
+    proc = DataProcessor()
+    for key in keys:
+        if key in registry:
+            proc.append_logic(registry[key])
+    return proc
