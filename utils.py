@@ -2,35 +2,31 @@ import time
 import functools
 import random
 
-def retry(max_attempts=3, delay=1, backoff=2):
-    """Decorator implementing exponential backoff for network operations."""
+def retry(attempts=3, backoff=1.5, exceptions=(Exception,)):
     def decorator(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            attempts = 0
-            current_delay = delay
-            while attempts < max_attempts:
+            current_attempt = 0
+            delay = 1.0
+            while current_attempt < attempts:
                 try:
                     return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError) as e:
-                    attempts += 1
-                    if attempts == max_attempts:
+                except exceptions as e:
+                    current_attempt += 1
+                    if current_attempt == attempts:
                         raise e
-                    time.sleep(current_delay + random.uniform(0, 0.1))
-                    current_delay *= backoff
+                    time.sleep(delay + random.uniform(0, 0.5))
+                    delay *= backoff
         return wrapper
     return decorator
 
-def with_context(operation_name):
-    """Helper for wrapping network calls with logging context."""
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            try:
-                print(f"Executing operation: {operation_name}")
-                return func(*args, **kwargs)
-            except Exception as e:
-                print(f"Operation {operation_name} failed: {e}")
-                raise
-        return wrapper
-    return decorator
+class NetworkPoller:
+    def __init__(self, target_url):
+        self.target_url = target_url
+
+    @retry(attempts=4, backoff=2.0)
+    def fetch_data(self):
+        # Simulation of an unstable network resource
+        if random.random() < 0.7:
+            raise ConnectionError('Temporary network glitch')
+        return {'status': 'success', 'url': self.target_url}
