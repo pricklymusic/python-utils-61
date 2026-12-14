@@ -1,29 +1,33 @@
-import os
 import json
 from typing import Any, Dict
+from pathlib import Path
 
 class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any] = None):
-        self._config = defaults or {}
+    def __init__(self, defaults: Dict[str, Any]):
+        self._data = defaults
 
-    def load_from_json(self, path: str) -> 'ConfigLoader':
-        if os.path.exists(path):
-            with open(path, 'r') as f:
-                self._config.update(json.load(f))
-        return self
+    def load(self, path: str) -> None:
+        file = Path(path)
+        if file.exists():
+            with open(file, 'r') as f:
+                loaded = json.load(f)
+                self._recursive_update(self._data, loaded)
 
-    def load_from_env(self, prefix: str = 'APP_') -> 'ConfigLoader':
-        for key, value in os.environ.items():
-            if key.startswith(prefix):
-                clean_key = key[len(prefix):].lower()
-                self._config[clean_key] = value
-        return self
+    def _recursive_update(self, base: Dict, patch: Dict) -> None:
+        for key, value in patch.items():
+            if isinstance(value, dict) and key in base and isinstance(base[key], dict):
+                self._recursive_update(base[key], value)
+            else:
+                base[key] = value
 
-    def get(self, key: str, fallback: Any = None) -> Any:
-        return self._config.get(key, fallback)
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self._data[name]
+        except KeyError:
+            raise AttributeError(f'Config option {name} not found')
 
-    def __getitem__(self, key: str) -> Any:
-        return self._config[key]
+    def __getitem__(self, name: str) -> Any:
+        return self._data[name]
 
     def __repr__(self) -> str:
-        return f"<ConfigLoader keys={list(self._config.keys())}>"
+        return f'ConfigLoader({self._data})'
