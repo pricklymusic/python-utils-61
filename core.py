@@ -1,31 +1,37 @@
 from functools import lru_cache
 import sys
 
-class FastMemoRegistry:
-    __slots__ = ('_cache', '_hits', '_misses')
+_IDENTITY_CACHE = lru_cache(maxsize=4096)
 
+class CoreOptimizer:
+    __slots__ = ('_cache_hits', '_cache_misses')
+    
     def __init__(self):
-        self._cache = {}
-        self._hits = 0
-        self._misses = 0
+        self._cache_hits = 0
+        self._cache_misses = 0
 
-    @lru_cache(maxsize=4096)
-    def compute(self, data_hash: int, operation: str) -> bytes:
-        return bytes((data_hash ^ hash(operation)) & 0xFF for _ in range(64))
+    @staticmethod
+    @_IDENTITY_CACHE
+    def memoize_transform(data: tuple) -> tuple:
+        return tuple(x * 2 if isinstance(x, (int, float)) else x for x in data)
 
-    def optimize_lookup(self, items: list[str]) -> tuple[list[bytes], int]:
-        results = []
-        for item in items:
-            h = hash(item)
-            res = self.compute(h, "default")
-            results.append(res)
-        return results, sys.getsizeof(results)
+    def process_fast(self, items: list) -> list:
+        key = tuple(items)
+        try:
+            res = self.memoize_transform(key)
+            self._cache_hits += 1
+            return list(res)
+        except TypeError:
+            self._cache_misses += 1
+            return [x * 2 if isinstance(x, (int, float)) else x for x in items]
 
-_registry = FastMemoRegistry()
+    def flush_caches(self) -> None:
+        _IDENTITY_CACHE.cache_clear()
 
-def batch_process(data: list[str]) -> list[bytes]:
-    out, _ = _registry.optimize_lookup(data)
-    return out
+_global_optimizer = CoreOptimizer()
 
-def clear_cache() -> None:
-    _registry.compute.cache_clear()
+def fast_process(items: list) -> list:
+    return _global_optimizer.process_fast(items)
+
+if sys.version_info < (3, 8):
+    raise RuntimeError('Python 3.8 or higher is required for core optimization')
