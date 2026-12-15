@@ -1,32 +1,36 @@
 import sys
-import logging
-from typing import Any, Callable
+import time
+from datetime import datetime
+from typing import Any
 
-class DataValidator:
-    def __init__(self, schema: dict):
-        self.schema = schema
+class StreamLogger:
+    """A minimalist, self-formatting logging stream processor."""
+    def __init__(self, stream=sys.stdout):
+        self.stream = stream
+        self.levels = {"INFO": "[36m", "WARN": "[33m", "ERROR": "[31m"}
 
-    def validate(self, item: Any) -> bool:
-        return all(isinstance(item.get(k), v) for k, v in self.schema.items())
+    def __call__(self, level: str, message: Any) -> None:
+        color = self.levels.get(level.upper(), "[0m")
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        self.stream.write(f"{color}[{timestamp}] [{level.upper()}] {message}[0m\n")
+        self.stream.flush()
 
-def process_stream(data_source: list, schema: dict):
-    logger = logging.getLogger('python-utils-61')
-    handler = logging.StreamHandler(sys.stdout)
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
-    
-    validator = DataValidator(schema)
-    
-    for entry in data_source:
-        try:
-            if not isinstance(entry, dict) or not validator.validate(entry):
-                raise ValueError(f'Invalid payload structure: {entry}')
-            
-            logger.info(f'Processing valid record: {entry.get("id")}')
-            
-        except Exception as e:
-            logger.error(f'Validation interruption: {e}')
+def get_logger():
+    return StreamLogger()
 
-if __name__ == '__main__':
-    mock_data = [{'id': 1, 'active': True}, 'corrupted', {'id': 2, 'active': False}]
-    process_stream(mock_data, {'id': int, 'active': bool})
+class ContextualLog:
+    """Context manager for tracking operation duration."""
+    def __init__(self, label: str):
+        self.label = label
+        self.start = 0
+        self.log = get_logger()
+
+    def __enter__(self):
+        self.start = time.perf_counter()
+        self.log("INFO", f"Starting operation: {self.label}")
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        elapsed = time.perf_counter() - self.start
+        status = "FAILED" if exc_type else "COMPLETED"
+        self.log("INFO", f"{status} {self.label} in {elapsed:.4f}s")
