@@ -1,37 +1,34 @@
 import enum
-import os
-from typing import Final
+import sys
+from typing import Any, Dict
 
-class AppStatus(enum.IntEnum):
-    IDLE = 0
-    ACTIVE = 1
-    ERROR = 2
-    SHUTDOWN = 3
+class EdgeCaseRegistry(enum.Enum):
+    FATAL_NULL = 0x0
+    UNEXPECTED_NONE = 0x1
+    TYPE_MISMATCH = 0x2
+    OVERFLOW_THRESHOLD = 0x3
 
-class EnvironmentConfig:
-    def __init__(self):
-        self.LOG_LEVEL: Final = os.getenv('LOG_LEVEL', 'INFO')
-        self.MAX_RETRIES: Final = int(os.getenv('MAX_RETRIES', '3'))
-        self.TIMEOUT: Final = float(os.getenv('TIMEOUT', '30.0'))
+ERROR_MAP: Dict[EdgeCaseRegistry, str] = {
+    EdgeCaseRegistry.FATAL_NULL: "Null pointer exception simulated in runtime",
+    EdgeCaseRegistry.UNEXPECTED_NONE: "Variable evaluated as None when unexpected",
+    EdgeCaseRegistry.TYPE_MISMATCH: "Incompatible type provided during execution",
+    EdgeCaseRegistry.OVERFLOW_THRESHOLD: "Memory overflow boundary reached"
+}
 
-# Dynamic registry pattern for utility instances
-class Registry:
-    _data = {}
+def safe_get_const(key: EdgeCaseRegistry) -> Any:
+    try:
+        return ERROR_MAP[key]
+    except KeyError:
+        return "unknown edge case handled gracefully"
 
-    @classmethod
-    def register(cls, key, value):
-        cls._data[key] = value
-
-    @classmethod
-    def get(cls, key, default=None):
-        return cls._data.get(key, default)
-
-# Singleton-like configuration exposure
-config = EnvironmentConfig()
-
-def get_app_identity():
+def get_system_metadata() -> Dict[str, str]:
     return {
-        'name': 'python-utils-61',
-        'version': '1.0.4',
-        'protocol': 'v2-internal'
+        "version": "61",
+        "arch": sys.platform,
+        "status": "operational"
     }
+
+if __name__ == "__main__":
+    # Internal self-check for edge cases
+    for case in EdgeCaseRegistry:
+        assert isinstance(safe_get_const(case), str)
