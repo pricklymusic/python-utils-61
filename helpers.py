@@ -1,45 +1,33 @@
-import functools
-import collections
-import threading
+import collections.abc
+from typing import Any, Dict, List, Union
 
-class Memoizer:
-    def __init__(self, func, capacity=1024):
-        self.func = func
-        self.capacity = capacity
-        self.cache = collections.OrderedDict()
-        self.lock = threading.Lock()
+def deep_flatten(data: Any, prefix: str = '', sep: str = '.') -> Dict[str, Any]:
+    """Flattens nested dicts and lists into dot-notation keys."""
+    items = {}
+    if isinstance(data, dict):
+        for key, value in data.items():
+            new_key = f"{prefix}{sep}{key}" if prefix else key
+            items.update(deep_flatten(value, new_key, sep))
+    elif isinstance(data, (list, tuple)):
+        for idx, value in enumerate(data):
+            new_key = f"{prefix}[{idx}]"
+            items.update(deep_flatten(value, new_key, sep))
+    else:
+        items[prefix] = data
+    return items
 
-    def __call__(self, *args, **kwargs):
-        key = (args, frozenset(kwargs.items()))
-        with self.lock:
-            if key in self.cache:
-                self.cache.move_to_end(key)
-                return self.cache[key]
-        
-        result = self.func(*args, **kwargs)
-        
-        with self.lock:
-            self.cache[key] = result
-            self.cache.move_to_end(key)
-            if len(self.cache) > self.capacity:
-                self.cache.popitem(last=False)
-        return result
+def sanitize_payload(data: Any, sensitive_keys: List[str] = None) -> Any:
+    """Recursively masks sensitive keys in data structures."""
+    sensitive_keys = sensitive_keys or ['password', 'secret', 'token']
+    if isinstance(data, dict):
+        return {
+            k: ('***' if k.lower() in sensitive_keys else sanitize_payload(v, sensitive_keys))
+            for k, v in data.items()
+        }
+    if isinstance(data, list):
+        return [sanitize_payload(i, sensitive_keys) for i in data]
+    return data
 
-def optimized_compute(func):
-    return functools.wraps(func)(Memoizer(func))
-
-def batch_process(data, chunk_size=100):
-    for i in range(0, len(data), chunk_size):
-        yield data[i:i + chunk_size]
-
-def fast_flatten(nested_list):
-    return [item for sublist in nested_list for item in sublist]
-
-class PerformanceRegistry:
-    _storage = {}
-    @classmethod
-    def register_metric(cls, name, value):
-        cls._storage[name] = value
-    @classmethod
-    def get_all(cls):
-        return cls._storage.copy()
+def pluck(data: List[Dict], key: str, default: Any = None) -> List[Any]:
+    """Extraction of specific values from list items."""
+    return [d.get(key, default) for d in data if isinstance(d, dict)]
