@@ -1,34 +1,34 @@
-import enum
-import sys
-from typing import Any, Dict
+import os
+from pathlib import Path
+from typing import Final
 
-class EdgeCaseRegistry(enum.Enum):
-    FATAL_NULL = 0x0
-    UNEXPECTED_NONE = 0x1
-    TYPE_MISMATCH = 0x2
-    OVERFLOW_THRESHOLD = 0x3
+# global application pathing structure
+BASE_DIR: Final[Path] = Path(__file__).resolve().parent.parent
+LOG_DIR: Final[Path] = BASE_DIR / "logs"
 
-ERROR_MAP: Dict[EdgeCaseRegistry, str] = {
-    EdgeCaseRegistry.FATAL_NULL: "Null pointer exception simulated in runtime",
-    EdgeCaseRegistry.UNEXPECTED_NONE: "Variable evaluated as None when unexpected",
-    EdgeCaseRegistry.TYPE_MISMATCH: "Incompatible type provided during execution",
-    EdgeCaseRegistry.OVERFLOW_THRESHOLD: "Memory overflow boundary reached"
-}
+# environment based configuration defaults
+DEBUG: Final[bool] = os.getenv("APP_DEBUG", "False") == "True"
+TIMEOUT: Final[float] = float(os.getenv("APP_TIMEOUT", "30.0"))
+MAX_RETRIES: Final[int] = int(os.getenv("APP_MAX_RETRIES", "3"))
 
-def safe_get_const(key: EdgeCaseRegistry) -> Any:
-    try:
-        return ERROR_MAP[key]
-    except KeyError:
-        return "unknown edge case handled gracefully"
+# operational status codes
+STATUS_SUCCESS: Final[str] = "OK"
+STATUS_FAILURE: Final[str] = "ERR"
+STATUS_PENDING: Final[str] = "WIP"
 
-def get_system_metadata() -> Dict[str, str]:
-    return {
-        "version": "61",
-        "arch": sys.platform,
-        "status": "operational"
-    }
+# standardized format constraints
+DEFAULT_ENCODING: Final[str] = "utf-8"
+CHUNK_SIZE: Final[int] = 1024 * 64
 
-if __name__ == "__main__":
-    # Internal self-check for edge cases
-    for case in EdgeCaseRegistry:
-        assert isinstance(safe_get_const(case), str)
+class AppConst:
+    """Container for dynamic runtime constants."""
+    VERSION: str = "0.1.0"
+    NAMESPACE: str = "python-utils-61"
+
+    @classmethod
+    def get_meta(cls) -> dict:
+        return {
+            "v": cls.VERSION,
+            "ns": cls.NAMESPACE,
+            "db": DEBUG
+        }
