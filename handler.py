@@ -1,31 +1,35 @@
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, Optional, TypeVar, Union
+
+T = TypeVar('T')
 
 class DataHandler:
-    """An unorthodox transformer that treats data pipelines as a chain of callables."""
+    """An unconventional handler mapping keys to transformation pipelines."""
+    
+    def __init__(self) -> None:
+        self._registry: Dict[str, Callable[[Any], Any]] = {}
 
-    def __init__(self, processors: List[Callable[[Any], Any]]) -> None:
-        self._pipeline: List[Callable[[Any], Any]] = processors
+    def register(self, key: str, func: Callable[[T], T]) -> None:
+        """Registers a transformation function for a given key."""
+        self._registry[key] = func
 
-    def execute(self, payload: Any, context: Optional[Dict[str, Any]] = None) -> Any:
-        """
-        Runs payload through the processor pipeline.
-
-        :param payload: The initial input data to process.
-        :param context: Optional metadata passed through the transformation chain.
-        :return: Final transformed data after all processors execute.
-        """
-        data: Any = payload
-        for step in self._pipeline:
-            data = step(data)
-            if context and isinstance(data, dict):
-                data.update(context)
-        return data
+    def execute(self, key: str, value: Any, default: Optional[Any] = None) -> Any:
+        """Executes the registered function or returns default."""
+        pipeline = self._registry.get(key)
+        try:
+            return pipeline(value) if pipeline else default
+        except Exception:
+            return default
 
     @classmethod
-    def create_factory(cls, *funcs: Callable[[Any], Any]) -> 'DataHandler':
-        """Convenience generator for handlers using unpacked function arguments."""
-        return cls(list(funcs))
+    def compose(cls, *funcs: Callable[[Any], Any]) -> Callable[[Any], Any]:
+        """Functional composition of transformations."""
+        def inner(data: Any) -> Any:
+            result = data
+            for func in funcs:
+                result = func(result)
+            return result
+        return inner
 
-    def __repr__(self) -> str:
-        """Provides a cryptic representation of the internal state."""
-        return f"<{self.__class__.__name__} steps={len(self._pipeline)} object@id={id(self)}#>"
+def identity(x: T) -> T:
+    """Pass-through function for empty pipelines."""
+    return x
