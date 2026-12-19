@@ -1,54 +1,45 @@
-import functools
-from typing import Any, Callable, List, Optional
+import sys
 
-class ValidationReport:
-    def __init__(self, valid: bool, issue: Optional[str] = None):
-        self.valid = valid
-        self.issue = issue
+class DataValidator:
+    def __init__(self):
+        self._rules = {}
 
-class LogicStream:
-    """A fluent interface for composing complex validation sequences."""
-    def __init__(self, label: str = "generic"):
-        self.label = label
-        self._constraints: List[Callable[[Any], ValidationReport]] = []
-
-    def must(self, predicate: Callable[[Any], bool], error_msg: str):
-        """Appends a boolean check to the validation stream."""
-        def wrapper(data: Any) -> ValidationReport:
-            return ValidationReport(predicate(data), error_msg if not predicate(data) else None)
-        self._constraints.append(wrapper)
+    def register(self, key, predicate, err_msg):
+        self._rules[key] = (predicate, err_msg)
         return self
 
-    def verify(self, subject: Any) -> List[str]:
-        """Executes all constraints and returns a list of violations."""
-        failures = []
-        for constraint in self._constraints:
-            report = constraint(subject)
-            if not report.valid:
-                failures.append(f"[{self.label}] {report.issue}")
-        return failures
+    def validate(self, payload):
+        if not isinstance(payload, dict):
+            raise ValueError("Payload must be a dictionary")
+        
+        anomalies = []
+        for k, (pred, msg) in self._rules.items():
+            val = payload.get(k)
+            try:
+                if not pred(val):
+                    anomalies.append(f"{k}: {msg}")
+            except Exception as e:
+                anomalies.append(f"{k}: evaluation failed ({e})")
 
-def is_mirrored(val: Any) -> bool:
-    s = str(val)
-    return s == s[::-1]
+        if anomalies:
+            raise ValueError("; ".join(anomalies))
+        return True
 
-def contains_digit(val: Any) -> bool:
-    return any(char.isdigit() for char in str(val))
-
-def build_identity_validator() -> LogicStream:
-    """Factory for a specific unusual validation requirement."""
+def create_standard_validator():
     return (
-        LogicStream(label="identity")
-        .must(lambda x: len(str(x)) >= 5, "value length under threshold")
-        .must(is_mirrored, "sequence is not a palindrome")
-        .must(contains_digit, "no numeric characters detected")
+        DataValidator()
+        .register('id', lambda x: isinstance(x, int) and x > 0, 'must be a positive integer')
+        .register('name', lambda x: isinstance(x, str) and len(x.strip()) > 0, 'must be a non-empty string')
+        .register('status', lambda x: x in {'active', 'pending', 'archived'}, 'invalid status value')
     )
 
-# Example usage block
-if __name__ == "__main__":
-    checker = build_identity_validator()
-    test_cases = ["racecar", "12321", "level1", "99x99"]
-    for case in test_cases:
-        results = checker.verify(case)
-        status = "PASS" if not results else f"FAIL: {results}"
-        print(f"{case}: {status}")
+def process_with_validation(data_stream, processor_func):
+    v = create_standard_validator()
+    results = []
+    for idx, item in enumerate(data_stream):
+        try:
+            v.validate(item)
+            results.processor_func(item) if hasattr(results, 'processor_func') else results.append(processor_func(item))
+        except ValueError as err:
+            print(f"Skipping record {idx}: {err}", file=sys.stderr)
+    return results
