@@ -1,30 +1,47 @@
 import os
-import json
-from typing import Any, Dict
+from typing import Any, Dict, TypeVar, Callable
 
-class ConfigLoader:
-    """A magical config loader that merges dicts via attribute-like access."""
-    def __init__(self, defaults: Dict[str, Any]):
-        self._data = defaults
+T = TypeVar('T', bound=Any)
 
-    def load_from_env(self, prefix: str = "APP_") -> None:
-        for key in self._data:
-            env_val = os.getenv(f"{prefix}{key.upper()}")
-            if env_val:
-                self._data[key] = type(self._data[key])(env_val)
+class ConfigNode(dict):
+    def __getattr__(self, key: str) -> Any:
+        try:
+            value = self[key]
+            return ConfigNode(value) if isinstance(value, dict) else value
+        except KeyError as e:
+            raise AttributeError(e)
 
-    def load_from_json(self, path: str) -> None:
-        if os.path.exists(path):
-            with open(path, 'r') as f:
-                self._data.update(json.load(f))
+class ConfigurationLoader:
+    def __init__(self, defaults: Dict[str, Any], env_prefix: str = "APP_"):
+        self._config = ConfigNode(defaults)
+        self._env_prefix = env_prefix
+        self._hydrate_from_env()
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self._data:
-            return self._data[name]
-        raise AttributeError(f"No config key found: {name}")
+    def _hydrate_from_env(self) -> None:
+        stack = [(self._config, self._env_prefix)]
+        while stack:
+            current, prefix = stack.pop()
+            for k, v in current.items():
+                env_key = f"{prefix}{k.upper()"
+                if isinstance(v, dict):
+                    stack.append((v, f"{env_key}_"))
+                else:
+                    env_val = os.getenv(env_key)
+                    if env_val is not None:
+                        current[k] = self._coerce(env_val, type(v))
 
-    def __repr__(self) -> str:
-        return f"<ConfigLoader({list(self._data.keys())})>"
+    @staticmethod
+    def _coerce(val: str, target_type: Callable) -> Any:
+        if target_type is bool:
+            return val.lower() in ('true', '1', 'yes', 'on')
+        try:
+            return target_type(val)
+        except (ValueError, TypeError):
+            return val
 
-def get_config(defaults: Dict[str, Any]) -> ConfigLoader:
-    return ConfigLoader(defaults)
+    @property
+    def data(self) -> ConfigNode:
+        return self._config
+
+def load_config(defaults: Dict[str, Any], prefix: str = "APP_") -> ConfigNode:
+    return ConfigurationLoader(defaults, prefix).data
