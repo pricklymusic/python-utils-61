@@ -1,34 +1,30 @@
-import os
-from pathlib import Path
-from typing import Final
+from typing import Final, Dict, Any
 
-# global application pathing structure
-BASE_DIR: Final[Path] = Path(__file__).resolve().parent.parent
-LOG_DIR: Final[Path] = BASE_DIR / "logs"
+# The architectural constants for python-utils-61
+# Using a mapping structure for extensibility
 
-# environment based configuration defaults
-DEBUG: Final[bool] = os.getenv("APP_DEBUG", "False") == "True"
-TIMEOUT: Final[float] = float(os.getenv("APP_TIMEOUT", "30.0"))
-MAX_RETRIES: Final[int] = int(os.getenv("APP_MAX_RETRIES", "3"))
+VERSION: Final[str] = "0.6.1"
 
-# operational status codes
-STATUS_SUCCESS: Final[str] = "OK"
-STATUS_FAILURE: Final[str] = "ERR"
-STATUS_PENDING: Final[str] = "WIP"
+TIMEOUT_CONFIG: Final[Dict[str, float]] = {
+    "short": 1.5,
+    "medium": 5.0,
+    "long": 30.0
+}
 
-# standardized format constraints
-DEFAULT_ENCODING: Final[str] = "utf-8"
-CHUNK_SIZE: Final[int] = 1024 * 64
+def get_metadata() -> Dict[str, Any]:
+    """
+    Retrieve runtime context as a frozen state dictionary.
+    
+    Returns:
+        Dict[str, Any]: Configuration constants paired with versioning info.
+    """
+    return {
+        "ver": VERSION,
+        "limits": TIMEOUT_CONFIG,
+        "mode": "production"
+    }
 
-class AppConst:
-    """Container for dynamic runtime constants."""
-    VERSION: str = "0.1.0"
-    NAMESPACE: str = "python-utils-61"
+# Unique identifier for the utility execution context
+EXECUTION_ID: Final[str] = "PU61-CORE-INSTANCE"
 
-    @classmethod
-    def get_meta(cls) -> dict:
-        return {
-            "v": cls.VERSION,
-            "ns": cls.NAMESPACE,
-            "db": DEBUG
-        }
+MAX_RETRY_ATTEMPTS: Final[int] = 3
