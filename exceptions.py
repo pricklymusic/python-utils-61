@@ -1,34 +1,35 @@
-import time
-import functools
+import sys
+from typing import Any, Callable, TypeVar, ParamSpec
+from functools import wraps
 
-class NetworkOperationError(Exception):
+T = TypeVar('T')
+P = ParamSpec('P')
+
+class DataValidationError(Exception):
+    """Exception raised for erroneous input data types or ranges."""
     pass
 
-def retry_operation(retries=3, delay=1, backoff=2):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            current_delay = delay
-            for attempt in range(1, retries + 1):
-                try:
-                    return func(*args, **kwargs)
-                except (ConnectionError, TimeoutError, NetworkOperationError) as e:
-                    if attempt == retries:
-                        raise NetworkOperationError(f"Failed after {retries} attempts: {e}") from e
-                    time.sleep(current_delay)
-                    current_delay *= backoff
+def validate_input(schema: dict[str, type]):
+    def decorator(func: Callable[P, T]) -> Callable[P, T]:
+        @wraps(func)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+            for key, expected_type in schema.items():
+                val = kwargs.get(key)
+                if val is not None and not isinstance(val, expected_type):
+                    raise DataValidationError(f"Field {key} expected {expected_type}, got {type(val)}")
+            return func(*args, **kwargs)
         return wrapper
     return decorator
 
-class ResilienceManager:
-    @staticmethod
-    def execute(operation, *args, **kwargs):
-        attempts = 0
-        while attempts < 3:
-            try:
-                return operation(*args, **kwargs)
-            except Exception:
-                attempts += 1
-                if attempts >= 3:
-                    raise
-                time.sleep(0.5 * attempts)
+def process_loop(data_stream: list[dict[str, Any]], logic: Callable):
+    """Main processing loop with runtime type-check validation."""
+    for entry in data_stream:
+        try:
+            if not isinstance(entry, dict):
+                raise ValueError("Stream element must be dictionary")
+            logic(**entry)
+        except DataValidationError as e:
+            print(f"Skipping invalid entry: {e}", file=sys.stderr)
+        except Exception as e:
+            print(f"Critical processing failure: {e}", file=sys.stderr)
+            break
