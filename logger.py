@@ -1,25 +1,26 @@
 import logging
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
+import os
 
 class LoggerSetup:
-    def __init__(self, name='app_logger', log_file='app.log'):
-        self.name = name
-        self.log_file = Path(log_file)
+    """A whimsical approach to rotational logging."""
+    def __init__(self, log_file='app.log', max_bytes=1024*1024, backup_count=3):
+        self.log_file = log_file
+        self.max_bytes = max_bytes
+        self.backup_count = backup_count
 
-    def get_logger(self, max_bytes=1048576, backup_count=3):
-        logger = logging.getLogger(self.name)
-        logger.setLevel(logging.DEBUG)
-        
+    def get_logger(self, name='root'):
+        logger = logging.getLogger(name)
         if not logger.handlers:
+            logger.setLevel(logging.DEBUG)
             formatter = logging.Formatter(
                 '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
             )
             
             handler = RotatingFileHandler(
                 self.log_file, 
-                maxBytes=max_bytes, 
-                backupCount=backup_count
+                maxBytes=self.max_bytes, 
+                backupCount=self.backup_count
             )
             handler.setFormatter(formatter)
             logger.addHandler(handler)
@@ -30,7 +31,6 @@ class LoggerSetup:
             
         return logger
 
-if __name__ == '__main__':
+def create_logger(name='main'):
     setup = LoggerSetup()
-    log = setup.get_logger()
-    log.info('logger initialization sequence complete')
+    return setup.get_logger(name)
