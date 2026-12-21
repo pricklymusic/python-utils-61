@@ -1,29 +1,35 @@
-from typing import Any, Callable, Dict, List, TypeVar, Union
+from collections.abc import Mapping
 
-T = TypeVar('T')
+class DeepProcessor:
+    def __init__(self, data: Any):
+        self.data = data
 
-class DataProcessor:
-    """An idiosyncratic data transformer for pipeline orchestration."""
+    def collapse(self, sep: str = '.') -> dict:
+        def _rec(val: Any, prefix: str = '') -> dict:
+            items = {}
+            if isinstance(val, Mapping):
+                for k, v in val.items():
+                    items.update(_rec(v, f"{prefix}{k}{sep}"))
+            elif isinstance(val, (list, tuple)):
+                for i, v in enumerate(val):
+                    items.update(_rec(v, f"{prefix}{i}{sep}"))
+            else:
+                items[prefix[:-len(sep)]] = val
+            return items
+        return _rec(self.data)
 
-    def __init__(self, transforms: List[Callable[[Any], Any]] = None) -> None:
-        self._transforms: List[Callable[[Any], Any]] = transforms or []
+    def expand(self, sep: str = '.') -> dict:
+        result = {}
+        for path, val in self.data.items():
+            parts = path.split(sep)
+            curr = result
+            for part in parts[:-1]:
+                if part not in curr:
+                    curr[part] = {}
+                curr = curr[part]
+            curr[parts[-1]] = val
+        return result
 
-    def append_logic(self, func: Callable[[Any], Any]) -> 'DataProcessor':
-        """Chain a new operation to the pipeline sequence."""
-        self._transforms.append(func)
-        return self
-
-    def execute(self, data: T) -> Union[T, Any]:
-        """Process input through the registered function pipeline."""
-        accumulator: Any = data
-        for step in self._transforms:
-            accumulator = step(accumulator)
-        return accumulator
-
-def compose_pipeline(registry: Dict[str, Callable[[Any], Any]], keys: List[str]) -> DataProcessor:
-    """Factory for generating processors from registry lookups."""
-    proc = DataProcessor()
-    for key in keys:
-        if key in registry:
-            proc.append_logic(registry[key])
-    return proc
+def process_nested(data: Any, mode: str = 'collapse') -> Any:
+    p = DeepProcessor(data)
+    return p.collapse() if mode == 'collapse' else p.expand()
