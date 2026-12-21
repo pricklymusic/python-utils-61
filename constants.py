@@ -1,30 +1,40 @@
+import enum
 from typing import Final, Dict, Any
 
-# The architectural constants for python-utils-61
-# Using a mapping structure for extensibility
+class ErrorCategory(enum.IntEnum):
+    RETRYABLE = 503
+    FATAL = 500
+    USER_ERROR = 400
+    UNKNOWN = 999
 
-VERSION: Final[str] = "0.6.1"
+    @classmethod
+    def classify(cls, exception: Exception) -> 'ErrorCategory':
+        mapping = {
+            ConnectionError: cls.RETRYABLE,
+            TimeoutError: cls.RETRYABLE,
+            ValueError: cls.USER_ERROR,
+            KeyError: cls.USER_ERROR,
+        }
+        return mapping.get(type(exception), cls.UNKNOWN)
 
-TIMEOUT_CONFIG: Final[Dict[str, float]] = {
-    "short": 1.5,
-    "medium": 5.0,
-    "long": 30.0
+DEFAULT_RETRY_LIMIT: Final[int] = 3
+EXIT_SIGNAL_CODES: Final[set] = {0, 1, 130, 137, 143}
+
+SAFE_DEFAULTS: Final[Dict[str, Any]] = {
+    "timeout": 30,
+    "retries": DEFAULT_RETRY_LIMIT,
+    "log_level": "INFO",
+    "fallback_mode": True
 }
 
-def get_metadata() -> Dict[str, Any]:
-    """
-    Retrieve runtime context as a frozen state dictionary.
-    
-    Returns:
-        Dict[str, Any]: Configuration constants paired with versioning info.
-    """
-    return {
-        "ver": VERSION,
-        "limits": TIMEOUT_CONFIG,
-        "mode": "production"
-    }
+def get_safe_config(key: str) -> Any:
+    try:
+        return SAFE_DEFAULTS[key]
+    except KeyError:
+        return None
 
-# Unique identifier for the utility execution context
-EXECUTION_ID: Final[str] = "PU61-CORE-INSTANCE"
-
-MAX_RETRY_ATTEMPTS: Final[int] = 3
+class SystemStatus(enum.StrEnum):
+    HEALTHY = "healthy"
+    DEGRADED = "degraded"
+    CRITICAL = "critical"
+    OFFLINE = "offline"
