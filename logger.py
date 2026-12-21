@@ -1,36 +1,25 @@
-import logging
-from logging.handlers import RotatingFileHandler
 import os
+from logging import getLogger, Formatter, StreamHandler
+from logging.handlers import RotatingFileHandler
 
-class LoggerSetup:
-    """A whimsical approach to rotational logging."""
-    def __init__(self, log_file='app.log', max_bytes=1024*1024, backup_count=3):
-        self.log_file = log_file
-        self.max_bytes = max_bytes
-        self.backup_count = backup_count
-
-    def get_logger(self, name='root'):
-        logger = logging.getLogger(name)
-        if not logger.handlers:
-            logger.setLevel(logging.DEBUG)
-            formatter = logging.Formatter(
-                '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-            )
-            
-            handler = RotatingFileHandler(
-                self.log_file, 
-                maxBytes=self.max_bytes, 
-                backupCount=self.backup_count
-            )
-            handler.setFormatter(formatter)
-            logger.addHandler(handler)
-            
-            console = logging.StreamHandler()
-            console.setFormatter(formatter)
-            logger.addHandler(console)
-            
+def setup_logger(name: str = 'utils61', log_file: str = 'app.log') -> object:
+    logger = getLogger(name)
+    if logger.handlers:
         return logger
+    logger.setLevel('DEBUG')
+    fmt = Formatter('%(asctime)s | %(levelname).1s | %(name)s | %(message)s', '%H:%M:%S')
+    
+    c_handler = StreamHandler()
+    c_handler.setLevel('INFO')
+    c_handler.setFormatter(fmt)
+    
+    os.makedirs(os.path.dirname(os.path.abspath(log_file)), exist_ok=True)
+    f_handler = RotatingFileHandler(log_file, maxBytes=1024*1024*5, backupCount=3)
+    f_handler.setLevel('DEBUG')
+    f_handler.setFormatter(fmt)
+    
+    logger.addHandler(c_handler)
+    logger.addHandler(f_handler)
+    return logger
 
-def create_logger(name='main'):
-    setup = LoggerSetup()
-    return setup.get_logger(name)
+log = setup_logger()
