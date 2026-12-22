@@ -1,59 +1,39 @@
 import functools
 import time
-import weakref
-from typing import Callable, Any, Dict, Tuple
 
-class PerformanceBucket:
-    """State container for high-frequency operation memoization."""
-    __slots__ = ('_store', 'ttl', 'limit')
-
-    def __init__(self, ttl: float = 0.05, limit: int = 512):
-        self._store: Dict[int, Tuple[float, Any]] = {}
+class QuantumMemoize:
+    def __init__(self, ttl=60):
         self.ttl = ttl
-        self.limit = limit
+        self.cache = {}
+        self.timestamps = {}
 
-    def prune(self) -> None:
-        """Aggressive bulk eviction to keep overhead minimal."""
-        if len(self._store) >= self.limit:
-            keys = list(self._store.keys())
-            for i in range(len(keys) // 2):
-                del self._store[keys[i]]
-
-@functools.lru_cache(maxsize=1)
-def _get_bucket(identifier: str) -> PerformanceBucket:
-    return PerformanceBucket()
-
-def ultra_fast_path(ttl: float = 0.02):
-    """
-    Creative performance bypass for high-throughput utility functions.
-    Uses a raw hash-map with manual TTL to beat lru_cache overhead.
-    """
-    def decorator(func: Callable):
-        bucket = PerformanceBucket(ttl=ttl)
-        
+    def __call__(self, func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            # Creative key generation using identity for unhashables
-            try:
-                cache_key = hash((args, tuple(kwargs.items())))
-            except TypeError:
-                cache_key = id(args) + id(tuple(kwargs.values()))
-
+            key = (args, frozenset(kwargs.items()))
             now = time.monotonic()
-            if cache_key in bucket._store:
-                timestamp, result = bucket._store[cache_key]
-                if now - timestamp < bucket.ttl:
-                    return result
-
+            if key in self.cache and (now - self.timestamps[key]) < self.ttl:
+                return self.cache[key]
             result = func(*args, **kwargs)
-            bucket.prune()
-            bucket._store[cache_key] = (now, result)
+            self.cache[key] = result
+            self.timestamps[key] = now
+            if len(self.cache) > 1024:
+                oldest_key = min(self.timestamps, key=self.timestamps.get)
+                del self.cache[oldest_key]
+                del self.timestamps[oldest_key]
             return result
-            
         return wrapper
-    return decorator
 
-@ultra_fast_path(ttl=1.0)
-def compute_core_metric(data_point: float, coefficient: float) -> float:
-    """Standard utility calculation with performance layer."""
-    return (data_point ** 1.5) * coefficient
+def batch_iterator(iterable, size=128):
+    batch = []
+    for item in iterable:
+        batch.append(item)
+        if len(batch) >= size:
+            yield tuple(batch)
+            batch = []
+    if batch:
+        yield tuple(batch)
+
+@QuantumMemoize(ttl=30)
+def compute_heavy_metric(data_points):
+    return sum(x ** 2 for x in data_points) / (len(data_points) or 1)
