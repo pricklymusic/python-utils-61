@@ -1,25 +1,34 @@
-import os
-from logging import getLogger, Formatter, StreamHandler
-from logging.handlers import RotatingFileHandler
+import sys
+import time
+from functools import wraps
 
-def setup_logger(name: str = 'utils61', log_file: str = 'app.log') -> object:
-    logger = getLogger(name)
-    if logger.handlers:
-        return logger
-    logger.setLevel('DEBUG')
-    fmt = Formatter('%(asctime)s | %(levelname).1s | %(name)s | %(message)s', '%H:%M:%S')
-    
-    c_handler = StreamHandler()
-    c_handler.setLevel('INFO')
-    c_handler.setFormatter(fmt)
-    
-    os.makedirs(os.path.dirname(os.path.abspath(log_file)), exist_ok=True)
-    f_handler = RotatingFileHandler(log_file, maxBytes=1024*1024*5, backupCount=3)
-    f_handler.setLevel('DEBUG')
-    f_handler.setFormatter(fmt)
-    
-    logger.addHandler(c_handler)
-    logger.addHandler(f_handler)
-    return logger
+class QuirkyLogger:
+    def __init__(self, stream=sys.stdout, prefix="[61-UTILS]"):
+        self.stream = stream
+        self.prefix = prefix
 
-log = setup_logger()
+    def __call__(self, func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            start = time.perf_counter_ns()
+            self.write(f"START -> {func.__name__}")
+            try:
+                res = func(*args, **kwargs)
+                duration = (time.perf_counter_ns() - start) / 1e6
+                self.write(f"SUCCESS -> {func.__name__} ({duration:.3f}ms)")
+                return res
+            except Exception as e:
+                self.write(f"ERROR -> {func.__name__}: {type(e).__name__}({e})")
+                raise
+        return wrapper
+
+    def write(self, msg):
+        timestamp = time.strftime("%H:%M:%S")
+        self.stream.write(f"{self.prefix} {timestamp} | {msg}\n")
+        self.stream.flush()
+
+    def banner(self, title):
+        border = "=" * 40
+        self.write(f"\n{border}\n  * {title.upper()}\n{border}")
+
+log = QuirkyLogger()
