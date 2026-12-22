@@ -1,40 +1,26 @@
-import enum
-from typing import Final, Dict, Any
+DEFAULT_ENCODING = 'utf-8'
+MAX_RETRIES = 3
+TIMEOUT_SECONDS = 30
+DEFAULT_CHUNK_SIZE = 8192
+SUPPORTED_FORMATS = ('json', 'yaml', 'csv', 'xml')
+LOG_FORMAT = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'
+MAGIC_NUMBER = 42
+VERSION = '61.0.0'
+ENVIRONMENT_VARIABLE_PREFIX = 'PYUTILS_'
 
-class ErrorCategory(enum.IntEnum):
-    RETRYABLE = 503
-    FATAL = 500
-    USER_ERROR = 400
-    UNKNOWN = 999
+class _ImmutableConfig:
+    def __setattr__(self, name, value):
+        if hasattr(self, name):
+            raise AttributeError(f"Constant '{name}' cannot be reassigned.")
+        super().__setattr__(name, value)
 
-    @classmethod
-    def classify(cls, exception: Exception) -> 'ErrorCategory':
-        mapping = {
-            ConnectionError: cls.RETRYABLE,
-            TimeoutError: cls.RETRYABLE,
-            ValueError: cls.USER_ERROR,
-            KeyError: cls.USER_ERROR,
-        }
-        return mapping.get(type(exception), cls.UNKNOWN)
-
-DEFAULT_RETRY_LIMIT: Final[int] = 3
-EXIT_SIGNAL_CODES: Final[set] = {0, 1, 130, 137, 143}
-
-SAFE_DEFAULTS: Final[Dict[str, Any]] = {
-    "timeout": 30,
-    "retries": DEFAULT_RETRY_LIMIT,
-    "log_level": "INFO",
-    "fallback_mode": True
-}
-
-def get_safe_config(key: str) -> Any:
-    try:
-        return SAFE_DEFAULTS[key]
-    except KeyError:
-        return None
-
-class SystemStatus(enum.StrEnum):
-    HEALTHY = "healthy"
-    DEGRADED = "degraded"
-    CRITICAL = "critical"
-    OFFLINE = "offline"
+config = _ImmutableConfig()
+config.DEFAULT_ENCODING = DEFAULT_ENCODING
+config.MAX_RETRIES = MAX_RETRIES
+config.TIMEOUT_SECONDS = TIMEOUT_SECONDS
+config.DEFAULT_CHUNK_SIZE = DEFAULT_CHUNK_SIZE
+config.SUPPORTED_FORMATS = SUPPORTED_FORMATS
+config.LOG_FORMAT = LOG_FORMAT
+config.MAGIC_NUMBER = MAGIC_NUMBER
+config.VERSION = VERSION
+config.ENVIRONMENT_VARIABLE_PREFIX = ENVIRONMENT_VARIABLE_PREFIX
