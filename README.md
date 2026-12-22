@@ -1,54 +1,62 @@
-# python-utils-61
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+![Python Version](https://img.shields.io/badge/python-3.8%2B-blue)
+![Build Status](https://img.shields.io/badge/build-passing-green)
 
-A comprehensive collection of production-ready Python utility functions designed to streamline daily development tasks. This library focuses on performance, type safety, and minimizing boilerplate code for common data manipulation and file-system operations.
+# Python Utils 61
+
+`python-utils-61` is a robust, lightweight collection of helper functions and classes designed to accelerate Python application development. It eliminates boilerplate code by providing thoroughly tested utilities for common programming tasks.
 
 ## Features
 
-*   **Robust File Operations:** Simplified wrappers for recursive directory traversal and intelligent file handling with automatic path resolution.
-*   **Data Converters:** Optimized helpers for transforming complex JSON payloads into dataclasses or nested dictionary structures.
-*   **Performance Decorators:** Built-in tools for easy execution timing and memoization to optimize computationally expensive routines.
-*   **String Sanitization:** Comprehensive set of regex-powered cleaners for normalizing input data and handling unicode inconsistencies.
+- **Advanced Dict Manipulation**: Deep merge, nested key retrieval using dot notation, and safe JSON serialization for complex objects.
+- **Async File I/O**: Non-blocking file reading and writing utilities optimized for high-throughput I/O bound operations.
+- **Robust Retry Decorator**: Configurable exponential backoff and jitter for handling transient network failures or database locks.
+- **String Slugification**: Fast, Unicode-aware text normalization for generating URL-safe slugs and clean identifiers.
 
 ## Installation
 
-Install the package directly via pip:
+Install the package directly from GitHub using pip:
 
 ```bash
-pip install python-utils-61
+pip install git+https://github.com/Developer/python-utils-61.git
 ```
 
 Or add it to your `requirements.txt`:
 
 ```text
-python-utils-61>=1.0.0
+git+https://github.com/Developer/python-utils-61.git@main#egg=python-utils-61
 ```
 
 ## Basic Usage
 
-Quickly leverage the utility decorators or file handlers in your project:
+Here is a quick example demonstrating the deep dictionary merger and the retry decorator:
 
 ```python
-from pyutils61.decorators import time_execution
-from pyutils61.file_tools import list_files_by_extension
+from python_utils_61 import deep_merge, retry
 
-# Measure function performance
-@time_execution
-def process_data():
-    return [x**2 for x in range(1000)]
+# 1. Deep merge nested dictionaries
+config_default = {"server": {"host": "localhost", "port": 80, "debug": False}}
+config_override = {"server": {"port": 8080, "debug": True}}
 
-# Retrieve all .log files in a directory
-logs = list_files_by_extension('./logs', 'log')
+merged_config = deep_merge(config_default, config_override)
+print(merged_config)
+# Output: {'server': {'host': 'localhost', 'port': 8080, 'debug': True}}
 
-print(f"Found {len(logs)} log files.")
-process_data()
+
+# 2. Apply exponential backoff retry logic to unstable functions
+@retry(max_attempts=3, delay=1, backoff=2)
+def fetch_external_data():
+    # Simulate an intermittent network failure
+    raise ConnectionError("Service temporarily unavailable")
+
+
+# fetch_external_data() will retry 3 times before raising the exception
 ```
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request or open an issue for feature requests or bug reports. Ensure all new code maintains 100% test coverage using `pytest`.
+Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-This project is licensed under the terms of the MIT license.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
