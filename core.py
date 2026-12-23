@@ -1,33 +1,60 @@
-import functools
-import time
+import collections.abc
+from typing import Any, Callable, TypeVar, Generic, Dict, Union, List
 
-class Memoizer:
-    def __init__(self, ttl=60):
-        self.cache = {}
-        self.ttl = ttl
+T = TypeVar("T")
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, frozenset(kwargs.items()))
-            now = time.time()
-            if key in self.cache:
-                val, timestamp = self.cache[key]
-                if now - timestamp < self.ttl:
-                    return val
-            result = func(*args, **kwargs)
-            self.cache[key] = (result, now)
-            return result
-        return wrapper
+class Omnichain(Generic[T]):
+    """
+    A recursive attribute navigator for deeply nested object structures.
 
-@Memoizer(ttl=300)
-def compute_heavy_metrics(data_points):
-    return sum(x ** 2 for x in data_points) / len(data_points)
+    This utility allows accessing nested properties and dictionary keys 
+    through a unified dot-notation bridge, wrapping non-primitive results 
+    recursively to maintain the chain.
+    """
 
-def batch_process(items, chunk_size=1000):
-    for i in range(0, len(items), chunk_size):
-        yield items[i:i + chunk_size]
+    def __init__(self, data: T) -> None:
+        self._data: T = data
 
-def optimized_reducer(data):
-    # Unusual approach: using identity dispatch for flattening
-    return functools.reduce(lambda a, b: a + b, data, [])
+    def __getattr__(self, key: str) -> Union["Omnichain[Any]", Any]:
+        """
+        Resolves nested attributes or dictionary keys into a new Omnichain instance.
+
+        Args:
+            key: The attribute name or dictionary key to retrieve.
+
+        Returns:
+            An Omnichain wrapping the found value if it is a container, 
+            otherwise the raw primitive value.
+        """
+        try:
+            if isinstance(self._data, dict):
+                val = self._data[key]
+            else:
+                val = getattr(self._data, key)
+        except (KeyError, AttributeError, TypeError):
+            raise AttributeError(f"Property '{key}' not found on {type(self._data)}")
+
+        if isinstance(val, (dict, list)) or hasattr(val, "__dict__"):
+            return Omnichain(val)
+        return val
+
+    def unwrap(self) -> T:
+        """
+        Returns the raw underlying data currently held by the wrapper.
+        """
+        return self._data
+
+    def execute(self, *args: Any, **kwargs: Any) -> Any:
+        """
+        Invokes the underlying data as a function if it is callable.
+
+        Args:
+            *args: Positional arguments for the call.
+            **kwargs: Keyword arguments for the call.
+
+        Returns:
+            The result of the call or the raw data if not callable.
+        """
+        if isinstance(self._data, collections.abc.Callable):
+            return self._data(*args, **kwargs)
+        return self._data
