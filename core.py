@@ -1,39 +1,33 @@
 import functools
 import time
 
-class QuantumMemoize:
+class Memoizer:
     def __init__(self, ttl=60):
-        self.ttl = ttl
         self.cache = {}
-        self.timestamps = {}
+        self.ttl = ttl
 
     def __call__(self, func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             key = (args, frozenset(kwargs.items()))
-            now = time.monotonic()
-            if key in self.cache and (now - self.timestamps[key]) < self.ttl:
-                return self.cache[key]
+            now = time.time()
+            if key in self.cache:
+                val, timestamp = self.cache[key]
+                if now - timestamp < self.ttl:
+                    return val
             result = func(*args, **kwargs)
-            self.cache[key] = result
-            self.timestamps[key] = now
-            if len(self.cache) > 1024:
-                oldest_key = min(self.timestamps, key=self.timestamps.get)
-                del self.cache[oldest_key]
-                del self.timestamps[oldest_key]
+            self.cache[key] = (result, now)
             return result
         return wrapper
 
-def batch_iterator(iterable, size=128):
-    batch = []
-    for item in iterable:
-        batch.append(item)
-        if len(batch) >= size:
-            yield tuple(batch)
-            batch = []
-    if batch:
-        yield tuple(batch)
+@Memoizer(ttl=300)
+def compute_heavy_metrics(data_points):
+    return sum(x ** 2 for x in data_points) / len(data_points)
 
-@QuantumMemoize(ttl=30)
-def compute_heavy_metric(data_points):
-    return sum(x ** 2 for x in data_points) / (len(data_points) or 1)
+def batch_process(items, chunk_size=1000):
+    for i in range(0, len(items), chunk_size):
+        yield items[i:i + chunk_size]
+
+def optimized_reducer(data):
+    # Unusual approach: using identity dispatch for flattening
+    return functools.reduce(lambda a, b: a + b, data, [])
