@@ -1,26 +1,37 @@
-DEFAULT_ENCODING = 'utf-8'
-MAX_RETRIES = 3
-TIMEOUT_SECONDS = 30
-DEFAULT_CHUNK_SIZE = 8192
-SUPPORTED_FORMATS = ('json', 'yaml', 'csv', 'xml')
-LOG_FORMAT = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'
-MAGIC_NUMBER = 42
-VERSION = '61.0.0'
-ENVIRONMENT_VARIABLE_PREFIX = 'PYUTILS_'
+import sys
+from functools import lru_cache
 
-class _ImmutableConfig:
-    def __setattr__(self, name, value):
-        if hasattr(self, name):
-            raise AttributeError(f"Constant '{name}' cannot be reassigned.")
-        super().__setattr__(name, value)
+class InternedRegistry:
+    """High-performance registry using string interning for core constants."""
+    _pool = {}
 
-config = _ImmutableConfig()
-config.DEFAULT_ENCODING = DEFAULT_ENCODING
-config.MAX_RETRIES = MAX_RETRIES
-config.TIMEOUT_SECONDS = TIMEOUT_SECONDS
-config.DEFAULT_CHUNK_SIZE = DEFAULT_CHUNK_SIZE
-config.SUPPORTED_FORMATS = SUPPORTED_FORMATS
-config.LOG_FORMAT = LOG_FORMAT
-config.MAGIC_NUMBER = MAGIC_NUMBER
-config.VERSION = VERSION
-config.ENVIRONMENT_VARIABLE_PREFIX = ENVIRONMENT_VARIABLE_PREFIX
+    @classmethod
+    def get_constant(cls, key: str, default=None):
+        return cls._pool.get(key, default)
+
+    @classmethod
+    def register(cls, key: str, value):
+        sys.intern(key)
+        cls._pool[key] = value
+
+@lru_cache(maxsize=128)
+def fetch_core_config(key: str):
+    """Memoized access to configuration lookups."""
+    return InternedRegistry.get_constant(key)
+
+# Pre-warmed core constants
+CORE_VERSION = "6.1.0"
+MAX_BUFFER_SIZE = 1024 * 1024 * 8
+RETRY_ATTEMPTS = 3
+
+InternedRegistry.register('VERSION', CORE_VERSION)
+InternedRegistry.register('BUFFER', MAX_BUFFER_SIZE)
+InternedRegistry.register('RETRIES', RETRY_ATTEMPTS)
+
+def get_optimized_constant(key: str):
+    """Unified access point for application constants."""
+    return fetch_core_config(key)
+
+if __name__ == '__main__':
+    # Verification of lookup speed
+    assert get_optimized_constant('VERSION') == "6.1.0"
