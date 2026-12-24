@@ -1,34 +1,26 @@
+import logging
+from logging.handlers import RotatingFileHandler
 import sys
-import time
-from functools import wraps
 
-class QuirkyLogger:
-    def __init__(self, stream=sys.stdout, prefix="[61-UTILS]"):
-        self.stream = stream
-        self.prefix = prefix
+class CreativeFormatter(logging.Formatter):
+    EMOJIS = {logging.DEBUG: '\U0001f41e', logging.INFO: '\u2728', logging.WARNING: '\u26a0\ufe0f', logging.ERROR: '\U0001f4a5', logging.CRITICAL: '\U0001f480'}
+    def format(self, record):
+        record.emoji = self.EMOJIS.get(record.levelno, '\U0001f4ac')
+        return super().format(record)
 
-    def __call__(self, func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            start = time.perf_counter_ns()
-            self.write(f"START -> {func.__name__}")
-            try:
-                res = func(*args, **kwargs)
-                duration = (time.perf_counter_ns() - start) / 1e6
-                self.write(f"SUCCESS -> {func.__name__} ({duration:.3f}ms)")
-                return res
-            except Exception as e:
-                self.write(f"ERROR -> {func.__name__}: {type(e).__name__}({e})")
-                raise
-        return wrapper
-
-    def write(self, msg):
-        timestamp = time.strftime("%H:%M:%S")
-        self.stream.write(f"{self.prefix} {timestamp} | {msg}\n")
-        self.stream.flush()
-
-    def banner(self, title):
-        border = "=" * 40
-        self.write(f"\n{border}\n  * {title.upper()}\n{border}")
-
-log = QuirkyLogger()
+def setup_logger(name: str, log_file: str, max_bytes: int = 1048576, backup_count: int = 3) -> logging.Logger:
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    if logger.handlers:
+        return logger
+    file_handler = RotatingFileHandler(log_file, maxBytes=max_bytes, backupCount=backup_count)
+    file_handler.setLevel(logging.DEBUG)
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setLevel(logging.INFO)
+    fmt = '%(asctime)s | %(emoji)s | %(name)s | %(levelname)s | %(message)s'
+    formatter = CreativeFormatter(fmt)
+    file_handler.setFormatter(formatter)
+    stream_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    logger.addHandler(stream_handler)
+    return logger
