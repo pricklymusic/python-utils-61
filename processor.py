@@ -1,39 +1,46 @@
-from functools import reduce
-import operator
+import functools
+from collections import deque
 
-def deep_get(dictionary, keys, default=None):
-    return reduce(lambda d, k: d.get(k, default) if isinstance(d, dict) else default, keys.split("."), dictionary)
+class SpeedSurge:
+    """Non-traditional memoization using object IDs for hot-path speedups."""
+    __slots__ = ('cache', 'queue', 'limit')
+    
+    def __init__(self, limit=4096):
+        self.cache = {}
+        self.queue = deque()
+        self.limit = limit
 
-def chunk_iterable(iterable, size):
-    iterator = iter(iterable)
-    while chunk := tuple(iter(lambda: next(iterator, None), None))[:size]:
-        yield chunk
+    def __call__(self, func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Identity-based hashing skips expensive deep content hash checks
+            # Ideal for large, complex objects in a single batch pass
+            k_args = tuple(id(a) for a in args)
+            k_kwargs = tuple((k, id(v)) for k, v in sorted(kwargs.items()))
+            key = (id(func), k_args, k_kwargs)
 
-def flatten_list(nested):
-    for item in nested:
-        if isinstance(item, (list, tuple)):
-            yield from flatten_list(item)
-        else:
-            yield item
+            if key in self.cache:
+                return self.cache[key]
 
-def memoize_with_expiry(expiration):
-    import time
-    def decorator(func):
-        cache = {}
-        def wrapper(*args):
-            now = time.time()
-            if args in cache:
-                result, timestamp = cache[args]
-                if now - timestamp < expiration:
-                    return result
-            result = func(*args)
-            cache[args] = (result, now)
+            result = func(*args, **kwargs)
+            self.cache[key] = result
+            self.queue.append(key)
+
+            if len(self.cache) > self.limit:
+                discard = self.queue.popleft()
+                self.cache.pop(discard, None)
+
             return result
         return wrapper
-    return decorator
 
-def safe_apply(func, *args, fallback=None, **kwargs):
-    try:
-        return func(*args, **kwargs)
-    except Exception:
-        return fallback
+def accelerate_pipeline(data, operation):
+    """Wraps operation in a surge cache for high-repetition data streams."""
+    surger = SpeedSurge(limit=10000)
+    fast_op = surger(operation)
+    
+    for item in data:
+        yield fast_op(item)
+
+def process_with_id_cache(collection, func):
+    """High-performance batch processing using identity acceleration."""
+    return list(accelerate_pipeline(collection, func))
