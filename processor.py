@@ -1,35 +1,39 @@
-from collections.abc import Mapping
+from functools import reduce
+import operator
 
-class DeepProcessor:
-    def __init__(self, data: Any):
-        self.data = data
+def deep_get(dictionary, keys, default=None):
+    return reduce(lambda d, k: d.get(k, default) if isinstance(d, dict) else default, keys.split("."), dictionary)
 
-    def collapse(self, sep: str = '.') -> dict:
-        def _rec(val: Any, prefix: str = '') -> dict:
-            items = {}
-            if isinstance(val, Mapping):
-                for k, v in val.items():
-                    items.update(_rec(v, f"{prefix}{k}{sep}"))
-            elif isinstance(val, (list, tuple)):
-                for i, v in enumerate(val):
-                    items.update(_rec(v, f"{prefix}{i}{sep}"))
-            else:
-                items[prefix[:-len(sep)]] = val
-            return items
-        return _rec(self.data)
+def chunk_iterable(iterable, size):
+    iterator = iter(iterable)
+    while chunk := tuple(iter(lambda: next(iterator, None), None))[:size]:
+        yield chunk
 
-    def expand(self, sep: str = '.') -> dict:
-        result = {}
-        for path, val in self.data.items():
-            parts = path.split(sep)
-            curr = result
-            for part in parts[:-1]:
-                if part not in curr:
-                    curr[part] = {}
-                curr = curr[part]
-            curr[parts[-1]] = val
-        return result
+def flatten_list(nested):
+    for item in nested:
+        if isinstance(item, (list, tuple)):
+            yield from flatten_list(item)
+        else:
+            yield item
 
-def process_nested(data: Any, mode: str = 'collapse') -> Any:
-    p = DeepProcessor(data)
-    return p.collapse() if mode == 'collapse' else p.expand()
+def memoize_with_expiry(expiration):
+    import time
+    def decorator(func):
+        cache = {}
+        def wrapper(*args):
+            now = time.time()
+            if args in cache:
+                result, timestamp = cache[args]
+                if now - timestamp < expiration:
+                    return result
+            result = func(*args)
+            cache[args] = (result, now)
+            return result
+        return wrapper
+    return decorator
+
+def safe_apply(func, *args, fallback=None, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except Exception:
+        return fallback
