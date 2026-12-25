@@ -1,21 +1,36 @@
-import time
 import functools
+import logging
+from typing import Callable, Any, TypeVar, ParamSpec
 
-def retry(retries=3, delay=1.0, backoff=2.0, exceptions=(Exception,)):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            current_delay = delay
-            attempt = 0
-            while attempt < retries:
+P = ParamSpec('P')
+R = TypeVar('R')
+
+class GracefulResilience:
+    def __init__(self, logger: logging.Logger = None):
+        self.logger = logger or logging.getLogger(__name__)
+
+    def capture(self, fallback: Any = None) -> Callable[[Callable[P, R]], Callable[P, R]]:
+        def decorator(func: Callable[P, R]) -> Callable[P, R]:
+            @functools.wraps(func)
+            def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
                 try:
                     return func(*args, **kwargs)
-                except exceptions as e:
-                    attempt += 1
-                    if attempt >= retries:
-                        raise
-                    time.sleep(current_delay)
-                    current_delay *= backoff
-            return func(*args, **kwargs)
-        return wrapper
-    return decorator
+                except (ValueError, TypeError, ZeroDivisionError) as e:
+                    self.logger.warning(f"Caught non-critical {type(e).__name__}: {e}")
+                    return fallback
+                except Exception as e:
+                    self.logger.error(f"Unexpected system disruption: {e}", exc_info=True)
+                    raise
+            return wrapper
+        return decorator
+
+def sanitize_input(value: Any, default: Any = None) -> Any:
+    """Strict validator with an eccentric fail-safe."""
+    try:
+        if value is None:
+            return default
+        return type(default)(value)
+    except (TypeError, ValueError):
+        return default
+
+resilience_engine = GracefulResilience()
