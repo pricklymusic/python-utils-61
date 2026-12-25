@@ -1,42 +1,27 @@
-import functools
 import time
-import collections
+import functools
 
-class MemoizeWithTTL:
-    def __init__(self, ttl=60):
-        self.ttl = ttl
-        self.cache = {}
-        self.expiry = {}
-
-    def __call__(self, func):
+def network_retry(max_attempts=3, delay=1.0):
+    def decorator(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            now = time.time()
-            if key in self.cache and now < self.expiry.get(key, 0):
-                return self.cache[key]
-            result = func(*args, **kwargs)
-            self.cache[key] = result
-            self.expiry[key] = now + self.ttl
-            return result
+            attempts = 0
+            current_delay = delay
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except (ConnectionError, TimeoutError) as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        raise e
+                    time.sleep(current_delay)
+                    current_delay *= 2
         return wrapper
+    return decorator
 
-class FastProcessor:
-    def __init__(self):
-        self._registry = collections.deque(maxlen=1000)
-
-    def batch_process(self, items, func):
-        return [func(i) for i in items]
-
-    @staticmethod
-    def bitwise_filter(data, mask):
-        return [x for x in data if x & mask == mask]
-
-def optimize_throughput(func):
-    """Decorator for reducing redundant execution cycles"""
-    cache = {}
-    def proxy(*args):
-        if args not in cache:
-            cache[args] = func(*args)
-        return cache[args]
-    return proxy
+class NetworkPurger:
+    @network_retry(max_attempts=4, delay=0.5)
+    def ping(self, url):
+        import urllib.request
+        response = urllib.request.urlopen(url, timeout=2)
+        return response.getcode() == 200
