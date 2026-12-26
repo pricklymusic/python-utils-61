@@ -1,36 +1,36 @@
+import time
+import random
 import functools
-import logging
-from typing import Callable, Any, TypeVar, ParamSpec
+from typing import Callable, Any, Type, Tuple
 
-P = ParamSpec('P')
-R = TypeVar('R')
-
-class GracefulResilience:
-    def __init__(self, logger: logging.Logger = None):
-        self.logger = logger or logging.getLogger(__name__)
-
-    def capture(self, fallback: Any = None) -> Callable[[Callable[P, R]], Callable[P, R]]:
-        def decorator(func: Callable[P, R]) -> Callable[P, R]:
-            @functools.wraps(func)
-            def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+def persistent_retry(retries: int = 5, exceptions: Tuple[Type[Exception], ...] = (Exception,)):
+    """
+    Applies a Fibonacci-sequence backoff to operations prone to failure.
+    The delay grows naturally without the aggressive curve of pure exponents,
+    utilizing golden-ratio-adjacent intervals.
+    """
+    def decorator(func: Callable) -> Callable:
+        @functools.wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            a, b = 1.0, 2.0
+            for attempt in range(retries):
                 try:
                     return func(*args, **kwargs)
-                except (ValueError, TypeError, ZeroDivisionError) as e:
-                    self.logger.warning(f"Caught non-critical {type(e).__name__}: {e}")
-                    return fallback
-                except Exception as e:
-                    self.logger.error(f"Unexpected system disruption: {e}", exc_info=True)
-                    raise
-            return wrapper
-        return decorator
+                except exceptions as err:
+                    if attempt == retries - 1:
+                        raise err
+                    
+                    # Fibonacci backoff with slight noise/jitter
+                    delay = a + random.uniform(0, 0.4)
+                    time.sleep(delay)
+                    a, b = b, a + b
+        return wrapper
+    return decorator
 
-def sanitize_input(value: Any, default: Any = None) -> Any:
-    """Strict validator with an eccentric fail-safe."""
-    try:
-        if value is None:
-            return default
-        return type(default)(value)
-    except (TypeError, ValueError):
-        return default
-
-resilience_engine = GracefulResilience()
+def execute_with_backoff(operation: Callable, *args, **kwargs) -> Any:
+    """
+    A functional wrapper to execute network-bound logic with a
+    pre-configured persistent retry strategy.
+    """
+    resilient_op = persistent_retry(retries=4)(operation)
+    return resilient_op(*args, **kwargs)
