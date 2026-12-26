@@ -1,46 +1,36 @@
-import functools
-from collections import deque
+from collections.abc import Mapping
 
-class SpeedSurge:
-    """Non-traditional memoization using object IDs for hot-path speedups."""
-    __slots__ = ('cache', 'queue', 'limit')
-    
-    def __init__(self, limit=4096):
-        self.cache = {}
-        self.queue = deque()
-        self.limit = limit
+class DeepProcessor:
+    def __init__(self, data: Any):
+        self.data = data
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            # Identity-based hashing skips expensive deep content hash checks
-            # Ideal for large, complex objects in a single batch pass
-            k_args = tuple(id(a) for a in args)
-            k_kwargs = tuple((k, id(v)) for k, v in sorted(kwargs.items()))
-            key = (id(func), k_args, k_kwargs)
-
-            if key in self.cache:
-                return self.cache[key]
-
-            result = func(*args, **kwargs)
-            self.cache[key] = result
-            self.queue.append(key)
-
-            if len(self.cache) > self.limit:
-                discard = self.queue.popleft()
-                self.cache.pop(discard, None)
-
+    def collapse(self, sep: str = '.') -> dict:
+        def _flatten(node: Any, prefix: str = '') -> dict:
+            result = {}
+            items = node.items() if isinstance(node, Mapping) else enumerate(node)
+            for key, val in items:
+                new_key = f"{prefix}{sep}{key}" if prefix else str(key)
+                if isinstance(val, (Mapping, list, tuple)) and val:
+                    result.update(_flatten(val, new_key))
+                else:
+                    result[new_key] = val
             return result
-        return wrapper
+        return _flatten(self.data)
 
-def accelerate_pipeline(data, operation):
-    """Wraps operation in a surge cache for high-repetition data streams."""
-    surger = SpeedSurge(limit=10000)
-    fast_op = surger(operation)
-    
-    for item in data:
-        yield fast_op(item)
+    def mutate(self, func: callable) -> 'DeepProcessor':
+        def _walk(node: Any) -> Any:
+            if isinstance(node, Mapping):
+                return {k: _walk(v) for k, v in node.items()}
+            if isinstance(node, list):
+                return [_walk(v) for v in node]
+            return func(node)
+        return DeepProcessor(_walk(self.data))
 
-def process_with_id_cache(collection, func):
-    """High-performance batch processing using identity acceleration."""
-    return list(accelerate_pipeline(collection, func))
+    def extract(self):
+        return self.data
+
+def process_data(data: Any, transformer: callable = None) -> Any:
+    p = DeepProcessor(data)
+    if transformer:
+        p = p.mutate(transformer)
+    return p.collapse()
