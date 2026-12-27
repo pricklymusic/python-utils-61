@@ -1,47 +1,44 @@
+import functools
 import os
-from typing import Any, Dict, TypeVar, Callable
+import threading
 
-T = TypeVar('T', bound=Any)
+class ConfigCache:
+    _storage = {}
+    _lock = threading.Lock()
 
-class ConfigNode(dict):
-    def __getattr__(self, key: str) -> Any:
-        try:
-            value = self[key]
-            return ConfigNode(value) if isinstance(value, dict) else value
-        except KeyError as e:
-            raise AttributeError(e)
+    @classmethod
+    def get_optimized(cls, key, default=None):
+        if key in cls._storage:
+            return cls._storage[key]
+        
+        with cls._lock:
+            if key not in cls._storage:
+                value = os.getenv(key, default)
+                cls._storage[key] = value
+            return cls._storage[key]
 
-class ConfigurationLoader:
-    def __init__(self, defaults: Dict[str, Any], env_prefix: str = "APP_"):
-        self._config = ConfigNode(defaults)
-        self._env_prefix = env_prefix
-        self._hydrate_from_env()
+class LazyConfig:
+    def __init__(self):
+        self._data = {}
+        self._memo = {}
 
-    def _hydrate_from_env(self) -> None:
-        stack = [(self._config, self._env_prefix)]
-        while stack:
-            current, prefix = stack.pop()
-            for k, v in current.items():
-                env_key = f"{prefix}{k.upper()"
-                if isinstance(v, dict):
-                    stack.append((v, f"{env_key}_"))
-                else:
-                    env_val = os.getenv(env_key)
-                    if env_val is not None:
-                        current[k] = self._coerce(env_val, type(v))
+    def __getattr__(self, name):
+        if name not in self._memo:
+            self._memo[name] = ConfigCache.get_optimized(name.upper())
+        return self._memo[name]
 
-    @staticmethod
-    def _coerce(val: str, target_type: Callable) -> Any:
-        if target_type is bool:
-            return val.lower() in ('true', '1', 'yes', 'on')
-        try:
-            return target_type(val)
-        except (ValueError, TypeError):
-            return val
+    def invalidate(self):
+        with ConfigCache._lock:
+            ConfigCache._storage.clear()
+        self._memo.clear()
 
-    @property
-    def data(self) -> ConfigNode:
-        return self._config
+config = LazyConfig()
 
-def load_config(defaults: Dict[str, Any], prefix: str = "APP_") -> ConfigNode:
-    return ConfigurationLoader(defaults, prefix).data
+def memoize_config(func):
+    cache = {}
+    @functools.wraps(func)
+    def wrapper(*args):
+        if args not in cache:
+            cache[args] = func(*args)
+        return cache[args]
+    return wrapper
