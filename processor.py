@@ -1,36 +1,37 @@
-from collections.abc import Mapping
+import collections.abc
 
-class DeepProcessor:
-    def __init__(self, data: Any):
-        self.data = data
+def morph_data(data, transform_map=None):
+    """Recursively apply transformations to data structures using a map or a generic callable."""
+    if transform_map is None:
+        return data
 
-    def collapse(self, sep: str = '.') -> dict:
-        def _flatten(node: Any, prefix: str = '') -> dict:
-            result = {}
-            items = node.items() if isinstance(node, Mapping) else enumerate(node)
-            for key, val in items:
-                new_key = f"{prefix}{sep}{key}" if prefix else str(key)
-                if isinstance(val, (Mapping, list, tuple)) and val:
-                    result.update(_flatten(val, new_key))
-                else:
-                    result[new_key] = val
-            return result
-        return _flatten(self.data)
+    if isinstance(data, dict):
+        return {k: morph_data(transform_map.get(k, lambda x: x)(v), transform_map) for k, v in data.items()}
 
-    def mutate(self, func: callable) -> 'DeepProcessor':
-        def _walk(node: Any) -> Any:
-            if isinstance(node, Mapping):
-                return {k: _walk(v) for k, v in node.items()}
-            if isinstance(node, list):
-                return [_walk(v) for v in node]
-            return func(node)
-        return DeepProcessor(_walk(self.data))
+    if isinstance(data, (list, tuple, set)):
+        return type(data)(morph_data(i, transform_map) for i in data)
 
-    def extract(self):
-        return self.data
+    return transform_map.get('__default__', lambda x: x)(data)
 
-def process_data(data: Any, transformer: callable = None) -> Any:
-    p = DeepProcessor(data)
-    if transformer:
-        p = p.mutate(transformer)
-    return p.collapse()
+class DataStream:
+    """Unusual pipe-like interface for chaining data mutations."""
+    def __init__(self, data):
+        self._data = data
+
+    def apply(self, func):
+        self._data = func(self._data)
+        return self
+
+    def collect(self):
+        return self._data
+
+def batch_process(iterable, size=10):
+    """Generator for chunking collections with a functional twist."""
+    batch = []
+    for item in iterable:
+        batch.append(item)
+        if len(batch) == size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch
