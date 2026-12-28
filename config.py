@@ -1,44 +1,33 @@
-import functools
 import os
-import threading
+from typing import Any, Dict
 
-class ConfigCache:
-    _storage = {}
-    _lock = threading.Lock()
+class AppConfig:
+    def __init__(self, prefix: str = 'APP_'):
+        self._store: Dict[str, Any] = {}
+        self._prefix = prefix
+        self._bootstrap()
 
-    @classmethod
-    def get_optimized(cls, key, default=None):
-        if key in cls._storage:
-            return cls._storage[key]
-        
-        with cls._lock:
-            if key not in cls._storage:
-                value = os.getenv(key, default)
-                cls._storage[key] = value
-            return cls._storage[key]
+    def _bootstrap(self) -> None:
+        for key, value in os.environ.items():
+            if key.startswith(self._prefix):
+                clean_key = key[len(self._prefix):].lower()
+                self._store[clean_key] = self._type_cast(value)
 
-class LazyConfig:
-    def __init__(self):
-        self._data = {}
-        self._memo = {}
+    def _type_cast(self, value: str) -> Any:
+        if value.lower() in ('true', 'yes'): return True
+        if value.lower() in ('false', 'no'): return False
+        try:
+            return int(value) if value.isdigit() else float(value)
+        except ValueError:
+            return value
 
-    def __getattr__(self, name):
-        if name not in self._memo:
-            self._memo[name] = ConfigCache.get_optimized(name.upper())
-        return self._memo[name]
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._store.get(key.lower(), default)
 
-    def invalidate(self):
-        with ConfigCache._lock:
-            ConfigCache._storage.clear()
-        self._memo.clear()
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self._store[name.lower()]
+        except KeyError:
+            raise AttributeError(f'Config item {name} not found')
 
-config = LazyConfig()
-
-def memoize_config(func):
-    cache = {}
-    @functools.wraps(func)
-    def wrapper(*args):
-        if args not in cache:
-            cache[args] = func(*args)
-        return cache[args]
-    return wrapper
+settings = AppConfig()
