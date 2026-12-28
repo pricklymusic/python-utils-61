@@ -1,19 +1,32 @@
-import os
+import enum
 import sys
+from typing import Any, Dict, Optional
 
-DEFAULT_ENCODING: str = 'utf-8'
-MAX_BUFFER_SIZE: int = 65536
-TIMEOUT_SECONDS: float = 30.0
+class EdgeCaseRegistry(enum.Enum):
+    FATAL_NULL = 0x0
+    UNEXPECTED_NONE = 0x1
+    OVERFLOW_SILENT = 0x2
+    RECURSION_LIMIT_BREACH = 0x3
 
-CACHE_DIR_NAME: str = '.pyutils_cache'
-LOG_FORMAT_STRING: str = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'
+class FailurePolicy:
+    def __init__(self):
+        self._registry: Dict[EdgeCaseRegistry, Any] = {}
 
-SUPPORTED_TYPES: tuple = (str, int, float, list, dict)
+    def handle(self, case: EdgeCaseRegistry, payload: Any = None) -> None:
+        self._registry[case] = payload
+        if case == EdgeCaseRegistry.FATAL_NULL:
+            sys.stderr.write(f'CRITICAL: {payload}\n')
+            sys.exit(1)
 
-_ENV_PREFIX: str = 'PYUTILS61_'
+    def safe_extract(self, data: Optional[Dict], key: str, fallback: Any) -> Any:
+        try:
+            return data[key] if data is not None else fallback
+        except (TypeError, KeyError):
+            self.handle(EdgeCaseRegistry.UNEXPECTED_NONE, key)
+            return fallback
 
-def get_prefixed_env(key: str, default: str = '') -> str:
-    return os.environ.get(f"{_ENV_PREFIX}{key.upper()}", default)
+GLOBAL_POLICY = FailurePolicy()
 
-ACTIVE_TIMEOUT: float = float(get_prefixed_env('timeout', str(TIMEOUT_SECONDS)))
-DEBUG_MODE: bool = get_prefixed_env('debug', 'false').lower() in ('true', '1', 'yes')
+MAX_RETRIES = 5
+TIMEOUT_SECONDS = 30.5
+VERSION = '0.6.1-patch-beta'
