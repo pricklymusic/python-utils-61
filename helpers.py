@@ -1,36 +1,52 @@
 import time
-import random
-import functools
-from typing import Callable, Any, Type, Tuple
+from functools import wraps
 
-def persistent_retry(retries: int = 5, exceptions: Tuple[Type[Exception], ...] = (Exception,)):
-    """
-    Applies a Fibonacci-sequence backoff to operations prone to failure.
-    The delay grows naturally without the aggressive curve of pure exponents,
-    utilizing golden-ratio-adjacent intervals.
-    """
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            a, b = 1.0, 2.0
-            for attempt in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except exceptions as err:
-                    if attempt == retries - 1:
-                        raise err
-                    
-                    # Fibonacci backoff with slight noise/jitter
-                    delay = a + random.uniform(0, 0.4)
-                    time.sleep(delay)
-                    a, b = b, a + b
+def memoize_with_expiry(seconds: float):
+    def decorator(func):
+        cache = {}
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            key = (args, frozenset(kwargs.items()))
+            now = time.monotonic()
+            if key in cache:
+                result, timestamp = cache[key]
+                if now - timestamp < seconds:
+                    return result
+            result = func(*args, **kwargs)
+            cache[key] = (result, now)
+            return result
         return wrapper
     return decorator
 
-def execute_with_backoff(operation: Callable, *args, **kwargs) -> Any:
-    """
-    A functional wrapper to execute network-bound logic with a
-    pre-configured persistent retry strategy.
-    """
-    resilient_op = persistent_retry(retries=4)(operation)
-    return resilient_op(*args, **kwargs)
+def flatten_dict(d: dict, parent_key: str = '', sep: str = '.') -> dict:
+    items = []
+    for k, v in d.items():
+        new_key = f"{parent_key}{sep}{k}" if parent_key else k
+        if isinstance(v, dict):
+            items.extend(flatten_dict(v, new_key, sep=sep).items())
+        else:
+            items.append((new_key, v))
+    return dict(items)
+
+def chunk_iterable(iterable, size: int):
+    iterator = iter(iterable)
+    while True:
+        chunk = [item for _, item in zip(range(size), iterator)]
+        if not chunk:
+            break
+        yield chunk
+
+def retry_operation(retries: int = 3, delay: float = 1.0):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            last_exception = None
+            for _ in range(retries):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    last_exception = e
+                    time.sleep(delay)
+            raise last_exception
+        return wrapper
+    return decorator
