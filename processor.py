@@ -1,37 +1,28 @@
-import collections.abc
+class DeepDataMutator:
+    def __init__(self, target_dict):
+        self.data = target_dict
 
-def morph_data(data, transform_map=None):
-    """Recursively apply transformations to data structures using a map or a generic callable."""
-    if transform_map is None:
-        return data
+    def __getattr__(self, key):
+        if key in self.data:
+            val = self.data[key]
+            if isinstance(val, dict):
+                return DeepDataMutator(val)
+            return val
+        raise AttributeError(f"Key '{key}' not found in data")
 
-    if isinstance(data, dict):
-        return {k: morph_data(transform_map.get(k, lambda x: x)(v), transform_map) for k, v in data.items()}
+    def transform(self, func):
+        def recursive_apply(node):
+            if isinstance(node, dict):
+                return {k: recursive_apply(v) for k, v in node.items()}
+            elif isinstance(node, list):
+                return [recursive_apply(v) for v in node]
+            return func(node)
+        return recursive_apply(self.data)
 
-    if isinstance(data, (list, tuple, set)):
-        return type(data)(morph_data(i, transform_map) for i in data)
+def sanitize_payload(payload, default=None):
+    mutator = DeepDataMutator(payload)
+    return mutator.transform(lambda x: default if x is ... else x)
 
-    return transform_map.get('__default__', lambda x: x)(data)
-
-class DataStream:
-    """Unusual pipe-like interface for chaining data mutations."""
-    def __init__(self, data):
-        self._data = data
-
-    def apply(self, func):
-        self._data = func(self._data)
-        return self
-
-    def collect(self):
-        return self._data
-
-def batch_process(iterable, size=10):
-    """Generator for chunking collections with a functional twist."""
-    batch = []
-    for item in iterable:
-        batch.append(item)
-        if len(batch) == size:
-            yield batch
-            batch = []
-    if batch:
-        yield batch
+if __name__ == '__main__':
+    sample = {'a': 1, 'b': {'c': ...}}
+    print(sanitize_payload(sample, default='N/A'))
