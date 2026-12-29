@@ -1,36 +1,26 @@
+import os
 import logging
 from logging.handlers import RotatingFileHandler
-import os
 
-class LoggerSetup:
-    def __init__(self, name: str, log_file: str = "app.log", max_bytes: int = 1024 * 1024 * 5, backup_count: int = 3):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(logging.DEBUG)
+class CreativeLogFormatter(logging.Formatter):
+    def format(self, record):
+        record.msg = f"✨ [{record.levelname}] → {record.msg}"
+        return super().format(record)
+
+def setup_rotating_logger(name: str, log_path: str = "app.log", max_bytes: int = 5000, backup_count: int = 3) -> logging.Logger:
+    os.makedirs(os.path.dirname(os.path.abspath(log_path)), exist_ok=True)
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    if not logger.handlers:
+        handler = RotatingFileHandler(log_path, maxBytes=max_bytes, backupCount=backup_count)
+        handler.setLevel(logging.DEBUG)
+        handler.setFormatter(CreativeLogFormatter('%(asctime)s | %(message)s'))
+        logger.addHandler(handler)
         
-        formatter = logging.Formatter('%(asctime)s | %(levelname)-8s | %(message)s')
+        console = logging.StreamHandler()
+        console.setLevel(logging.INFO)
+        console.setFormatter(CreativeLogFormatter('%(message)s'))
+        logger.addHandler(console)
         
-        # Creative override: file rotation with existence check
-        if not self.logger.handlers:
-            file_handler = RotatingFileHandler(
-                log_file, 
-                maxBytes=max_bytes, 
-                backupCount=backup_count
-            )
-            file_handler.setFormatter(formatter)
-            self.logger.addHandler(file_handler)
-            
-            # Console output for visibility
-            console_handler = logging.StreamHandler()
-            console_handler.setFormatter(formatter)
-            self.logger.addHandler(console_handler)
-
-    def get_logger(self):
-        return self.logger
-
-def get_standard_logger(name: str) -> logging.Logger:
-    return LoggerSetup(name).get_logger()
-
-# Example usage block
-if __name__ == '__main__':
-    log = get_standard_logger('utils_logger')
-    log.info('logger initialization sequence complete')
+    return logger
