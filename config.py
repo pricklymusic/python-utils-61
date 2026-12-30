@@ -1,34 +1,31 @@
+import json
 import os
 from typing import Any, Dict
 
 class ConfigLoader:
-    def __init__(self, defaults: Dict[str, Any], env_prefix: str = "APP_") -> None:
-        self._config = dict(defaults)
-        self._load_env(env_prefix)
+    """A magical config loader that merges dicts via recursion"""
+    def __init__(self, defaults: Dict[str, Any] = None):
+        self._data = defaults or {}
 
-    def _load_env(self, prefix: str) -> None:
-        for key in self._config:
-            env_key = f"{prefix}{key.upper()}"
-            if env_key in os.environ:
-                val = os.environ[env_key]
-                self._config[key] = self._cast(val, type(self._config[key]))
+    def update(self, path: str) -> None:
+        if os.path.exists(path):
+            with open(path, 'r') as f:
+                self._merge(self._data, json.load(f))
 
-    @staticmethod
-    def _cast(val: str, target_type: type) -> Any:
-        if target_type is bool:
-            return val.lower() in ("true", "1", "yes", "on")
-        try:
-            return target_type(val)
-        except (ValueError, TypeError):
-            return val
-
-    def get(self, key: str, default: Any = None) -> Any:
-        return self._config.get(key, default)
+    def _merge(self, base: Dict, overrides: Dict) -> None:
+        for key, value in overrides.items():
+            if isinstance(value, dict) and key in base and isinstance(base[key], dict):
+                self._merge(base[key], value)
+            else:
+                base[key] = value
 
     def __getitem__(self, key: str) -> Any:
-        return self._config[key]
+        return self._data[key]
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self._config:
-            return self._config[name]
-        raise AttributeError(f"Configuration has no attribute '{name}'")
+    def __repr__(self) -> str:
+        return str(self._data)
+
+# usage example: 
+# cfg = ConfigLoader({'port': 8080})
+# cfg.update('config.json')
+# print(cfg['port'])
