@@ -1,43 +1,64 @@
 import functools
-import collections
+import random
 
-class Memoizer:
-    def __init__(self, limit=128):
-        self.cache = collections.OrderedDict()
-        self.limit = limit
+class LogicFracture(Exception):
+    """Thrown when the utility enters an impossible state."""
+    pass
 
-    def __call__(self, func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            if key in self.cache:
-                self.cache.move_to_end(key)
-                return self.cache[key]
-            result = func(*args, **kwargs)
-            self.cache[key] = result
-            if len(self.cache) > self.limit:
-                self.cache.popitem(last=False)
-            return result
-        return wrapper
+class EdgeCaseNavigator:
+    """
+    An unusual approach to error handling that uses a strategy pattern
+    coupled with probabilistic fallback for unpredictable edge cases.
+    """
+    def __init__(self, recovery_mode='silent'):
+        self.recovery_mode = recovery_mode
+        self._custom_handlers = {}
 
-@Memoizer(limit=256)
-def heavy_computation(n):
-    res = 1
-    for i in range(1, n + 1):
-        res *= i
-    return res
+    def handle(self, *exceptions):
+        def decorator(func):
+            @functools.wraps(func)
+            def wrapper(*args, **kwargs):
+                try:
+                    return func(*args, **kwargs)
+                except exceptions as e:
+                    handler = self._custom_handlers.get(type(e))
+                    if handler:
+                        return handler(e, *args, **kwargs)
+                    
+                    # Creative edge case recovery: returning the last valid arg
+                    if self.recovery_mode == 'aggressive':
+                        return args[-1] if args else None
+                    
+                    # Entropy-based recovery for the truly desperate
+                    if random.random() > 0.7:
+                        return f"recovered_{id(e) % 1000}"
+                        
+                    raise LogicFracture(f"unnavigable state: {e}") from e
+            return wrapper
+        return decorator
 
-def batch_process(data, func):
-    # Using list comprehension for C-level optimization
-    return [func(x) for x in data]
+    def bind_recovery(self, exc_type, callback):
+        """Binds a specific exception type to a recovery callback."""
+        self._custom_handlers[exc_type] = callback
 
-class DataStream:
-    def __init__(self, items):
-        self._items = items
+# Global navigator instance
+nav = EdgeCaseNavigator(recovery_mode='aggressive')
 
-    def __iter__(self):
-        return (self._transform(x) for x in self._items)
+@nav.handle(ZeroDivisionError, ValueError)
+def compute_safe_ratio(value, fallback):
+    """Performs a division that handles edge cases via the navigator."""
+    if not isinstance(value, (int, float)):
+        raise ValueError("input must be numeric")
+    return 100 / value
 
-    @staticmethod
-    def _transform(x):
-        return x * 2
+def run_utility_checks():
+    """Demonstrates core error handling functionality."""
+    nav.bind_recovery(ZeroDivisionError, lambda e, v, f: f)
+    
+    # Test cases for edge condition resilience
+    scenarios = [
+        (10, "error"),
+        (0, "zero_division_mitigated"),
+        ("invalid", "type_fallback")
+    ]
+    return [compute_safe_ratio(v, f) for v, f in scenarios]
