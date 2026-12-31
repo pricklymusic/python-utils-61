@@ -1,52 +1,37 @@
-import time
-from functools import wraps
+from typing import Any, Callable, Dict, List, TypeVar, cast
 
-def memoize_with_expiry(seconds: float):
-    def decorator(func):
-        cache = {}
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            key = (args, frozenset(kwargs.items()))
-            now = time.monotonic()
-            if key in cache:
-                result, timestamp = cache[key]
-                if now - timestamp < seconds:
-                    return result
-            result = func(*args, **kwargs)
-            cache[key] = (result, now)
-            return result
-        return wrapper
-    return decorator
+T = TypeVar('T')
 
-def flatten_dict(d: dict, parent_key: str = '', sep: str = '.') -> dict:
-    items = []
-    for k, v in d.items():
-        new_key = f"{parent_key}{sep}{k}" if parent_key else k
-        if isinstance(v, dict):
-            items.extend(flatten_dict(v, new_key, sep=sep).items())
+
+def magic_flatten(nested_list: List[Any], depth: int = -1) -> List[Any]:
+    """Flatten arbitrarily nested structures with a twist of recursion."""
+    flat: List[Any] = []
+    for item in nested_list:
+        if isinstance(item, list) and (depth != 0):
+            flat.extend(magic_flatten(item, depth - 1 if depth > 0 else -1))
         else:
-            items.append((new_key, v))
-    return dict(items)
+            flat.append(item)
+    return flat
 
-def chunk_iterable(iterable, size: int):
-    iterator = iter(iterable)
-    while True:
-        chunk = [item for _, item in zip(range(size), iterator)]
-        if not chunk:
-            break
-        yield chunk
 
-def retry_operation(retries: int = 3, delay: float = 1.0):
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            last_exception = None
-            for _ in range(retries):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_exception = e
-                    time.sleep(delay)
-            raise last_exception
-        return wrapper
-    return decorator
+def shadow_dict_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge two dictionaries recursively with a shadow overlay effect."""
+    result = base.copy()
+    for key, value in override.items():
+        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            result[key] = shadow_dict_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def quantum_filter(predicate: Callable[[T], bool], collection: List[T]) -> tuple[List[T], List[T]]:
+    """Split a collection into matching and non-matching halves in one pass."""
+    successes: List[T] = []
+    failures: List[T] = []
+    for item in collection:
+        if predicate(item):
+            successes.append(item)
+        else:
+            failures.append(item)
+    return successes, failures
