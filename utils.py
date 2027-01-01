@@ -1,48 +1,37 @@
 import functools
-import time
-import itertools
-from typing import Callable, Any
+from typing import Any, Callable, Dict, List, Union
 
-def compose(*functions: Callable) -> Callable:
-    return functools.reduce(lambda f, g: lambda x: f(g(x)), functions)
+def deep_transform(data: Any, mapper: Callable[[Any], Any]) -> Any:
+    """Recursively apply transformation function to nested structures."""
+    if isinstance(data, dict):
+        return {k: deep_transform(v, mapper) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [deep_transform(i, mapper) for i in data]
+    return mapper(data)
 
-def memoize(func: Callable) -> Callable:
-    cache = {}
-    @functools.wraps(func)
-    def wrapper(*args):
-        if args not in cache:
-            cache[args] = func(*args)
-        return cache[args]
-    return wrapper
+def sanitize_payload(data: Any) -> Any:
+    """Purge nulls and force string conversion via recursion."""
+    def _clean(val: Any) -> Any:
+        if val is None:
+            return ""
+        return str(val).strip()
+    
+    return deep_transform(data, _clean)
 
-def batch(iterable: Any, size: int):
-    it = iter(iterable)
-    while True:
-        chunk = tuple(itertools.islice(it, size))
-        if not chunk:
-            break
-        yield chunk
+class DataPipeline:
+    """Functional pipeline builder for arbitrary data flows."""
+    def __init__(self, *funcs: Callable):
+        self.funcs = funcs
 
-def retry(attempts: int = 3, delay: float = 1.0):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_ex = None
-            for _ in range(attempts):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_ex = e
-                    time.sleep(delay)
-            raise last_ex
-        return wrapper
-    return decorator
+    def __call__(self, initial_data: Any) -> Any:
+        return functools.reduce(lambda acc, f: f(acc), self.funcs, initial_data)
 
-def deep_flatten(nested: list) -> list:
-    result = []
-    for item in nested:
-        if isinstance(item, list):
-            result.extend(deep_flatten(item))
+def extract_path(data: Dict, path: str, delimiter: str = ".") -> Any:
+    """Dot-notation access for deeply nested dictionaries."""
+    keys = path.split(delimiter)
+    for key in keys:
+        if isinstance(data, dict):
+            data = data.get(key)
         else:
-            result.append(item)
-    return result
+            return None
+    return data
