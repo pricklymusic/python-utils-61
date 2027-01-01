@@ -1,49 +1,37 @@
 import functools
-import logging
+import time
 from typing import Callable, Any, Dict
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger('python-utils-61')
+class MemoizedHandler:
+    def __init__(self, ttl: int = 300):
+        self.ttl = ttl
+        self.cache: Dict[tuple, tuple] = {}
 
-class DataPipeline:
-    def __init__(self):
-        self._registry: Dict[str, Callable] = {}
-
-    def register(self, key: str):
-        def decorator(func: Callable):
-            self._registry[key] = func
-            return func
-        return decorator
-
-    def execute(self, key: str, *args, **kwargs) -> Any:
-        func = self._registry.get(key)
-        if not func:
-            logger.error(f'no handler found for {key}')
-            raise ValueError('invalid operation key')
-        return func(*args, **kwargs)
-
-    @staticmethod
-    def async_wrapper(func: Callable):
+    def __call__(self, func: Callable) -> Callable:
         @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            logger.info(f'invoking {func.__name__} with {args}')
-            return func(*args, **kwargs)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            key = (func.__name__, args, frozenset(kwargs.items()))
+            now = time.time()
+            
+            if key in self.cache:
+                result, timestamp = self.cache[key]
+                if now - timestamp < self.ttl:
+                    return result
+            
+            result = func(*args, **kwargs)
+            self.cache[key] = (result, now)
+            
+            if len(self.cache) > 1000:
+                self.cache.clear()
+                
+            return result
         return wrapper
 
-pipeline = DataPipeline()
+@MemoizedHandler(ttl=60)
+def intensive_computation(data: int) -> int:
+    # Simulate complex logic
+    time.sleep(0.1)
+    return data * data
 
-@pipeline.register('transform')
-@pipeline.async_wrapper
-def transform_data(data: str) -> str:
-    return data.strip().upper()
-
-@pipeline.register('clean')
-def clean_data(data: str) -> str:
-    return ''.join(c for c in data if c.isalnum())
-
-def process_request(key: str, payload: str) -> str:
-    try:
-        return pipeline.execute(key, payload)
-    except Exception as e:
-        logger.exception('pipeline failure')
-        return str(e)
+def process_data(items: list) -> list:
+    return [intensive_computation(i) for i in items]
