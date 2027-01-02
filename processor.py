@@ -1,31 +1,25 @@
-import time
-import functools
 import logging
+from typing import Any, Dict
 
-logger = logging.getLogger('python-utils-61')
+def validate_payload(data: Any) -> bool:
+    """Duck-typed schema verification for incoming data streams."""
+    return isinstance(data, dict) and 'id' in data and len(data.keys()) < 10
 
-def retry_operation(max_attempts=3, delay=1.0, backoff=2.0):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            current_delay = delay
-            for attempt in range(1, max_attempts + 1):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    if attempt == max_attempts:
-                        logger.error(f'Failed {func.__name__} after {max_attempts} attempts: {e}')
-                        raise
-                    logger.warning(f'Attempt {attempt} failed for {func.__name__}: {e}. Retrying in {current_delay}s...')
-                    time.sleep(current_delay)
-                    current_delay *= backoff
-        return wrapper
-    return decorator
+def process_stream(input_stream: list):
+    """Main processing loop with aggressive content validation."""
+    for entry in input_stream:
+        try:
+            if not validate_payload(entry):
+                logging.warning(f"Discarding malformed packet: {entry}")
+                continue
+            
+            # Execution path for valid items
+            result = entry.get('value', 0) * 42
+            print(f"Processed item {entry['id']}: {result}")
+            
+        except Exception as e:
+            logging.error(f"Critical processing failure: {e}")
 
-class NetworkProcessor:
-    @retry_operation(max_attempts=4, delay=0.5)
-    def fetch_data(self, endpoint: str) -> dict:
-        import urllib.request
-        import json
-        with urllib.request.urlopen(endpoint, timeout=5) as response:
-            return json.loads(response.read().decode('utf-8'))
+if __name__ == '__main__':
+    data_batch = [{'id': 1, 'value': 10}, "invalid", {'id': 2, 'value': 5}]
+    process_stream(data_batch)
